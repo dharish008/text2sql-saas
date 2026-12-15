@@ -114,9 +114,15 @@ without an expiry become permanent.
   or images.
 - **Containers**: images MUST be built from minimal base images, run as non-root, and pin base
   image versions.
-- **Licences**: components shipped in the self-hosted edition MUST be OSI-approved open source.
-  Source-available licences (e.g. Elastic License 2.0, SSPL, BSL) are not allowed. Copyleft
-  components (e.g. GPL) may only run as separate services. Development-only tools are exempt.
+- **Licences**: any software may be used if its source code is publicly available and it is free
+  to use. This includes all OSI-approved open-source licences (including copyleft such as GPL,
+  AGPL and LGPL) and source-available licences (such as Elastic License 2.0, SSPL and BSL).
+  Closed-source or paid software requires an architecture decision record (see Cost).
+  Development-only tools that are free of charge are exempt, even if closed-source, because they
+  are not shipped.
+- **Licence review before commercial use**: before any commercial use, sale or public launch of
+  the SaaS edition, a licence review of all shipped components MUST be completed using the
+  release SBOM, and the result recorded in an architecture decision record.
 - **Cost**: everything runs in a local kind cluster with free components. Adopting any paid
   service requires an architecture decision record.
 - **Editions**: the SaaS and self-hosted editions share one core; differences live only in
@@ -161,4 +167,4 @@ without an expiry become permanent.
 - Runtime development guidance (coding style, explanation and commenting expectations) lives in
   `CLAUDE.md`.
 
-**Version**: 2.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 2.2.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-15
