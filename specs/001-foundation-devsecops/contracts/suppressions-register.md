@@ -29,8 +29,9 @@ The file may contain zero entries; that is the expected starting state.
    - each `# nosemgrep: <rule-id>` in `src/`, `tests/` or `tools/` ↔ `tool = "semgrep"` ids (a bare `# nosemgrep` always fails);
    - each `S`-rule code in a `# noqa:` comment ↔ `tool = "ruff"` ids;
    - `.zap/rules.tsv` `IGNORE` plugin ids ↔ `tool = "zap"` ids;
-5. the ruff and gitleaks versions pinned in `.pre-commit-config.yaml` differ from the versions
-   used in CI (R12).
+5. the gitleaks hook `rev` in `.pre-commit-config.yaml` and the gitleaks image in
+   `ci/tool-images.Dockerfile` have different **major** versions (R12). Ruff needs no check,
+   because pre-commit runs the ruff from `uv.lock`.
 
 Each failure prints the entry or file location and the rule broken. It never prints a secret value;
 gitleaks fingerprints contain only path, rule and line.

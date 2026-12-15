@@ -29,12 +29,15 @@ All technical decisions are in [research.md](./research.md).
 **Language/Version**: Python 3.12 (`requires-python = ">=3.12,<3.13"`, `.python-version` = 3.12)
 
 **Primary Dependencies**:
-- Runtime: FastAPI, Uvicorn, pydantic-settings, SQLAlchemy 2 (sync), pg8000, structlog,
+- Runtime: FastAPI, Uvicorn, pydantic-settings, SQLAlchemy 2 (sync), psycopg 3 (`psycopg[binary]`), structlog,
   opentelemetry-api and opentelemetry-sdk.
 - Dev: ruff, pyright, import-linter, pytest, pytest-socket, testcontainers (postgres),
   pre-commit.
-- CI-only tools (pinned, run through `uvx` or containers): Semgrep, pip-audit, gitleaks, Trivy,
-  OWASP ZAP, Schemathesis.
+- CI-only Python tools (a `ci` dependency group, locked in `uv.lock`): Semgrep, pip-audit,
+  Schemathesis.
+- CI-only container tools (pinned by tag and digest in `ci/tool-images.Dockerfile`): gitleaks,
+  Trivy, OWASP ZAP, plus the kind node image.
+- Every version and digest lives in a file Dependabot updates (research R17).
 
 **Storage**: PostgreSQL (application database, official `postgres:<major>-alpine` pinned by
 digest). No schema in this feature; the probe runs `SELECT 1` only.
@@ -81,8 +84,8 @@ release gate, about 15 source files.
 | VIII. Measured AI quality | N/A | No prompts, models or retrieval. The eval gate arrives with feature 007. |
 | IX. Security in the pipeline | PASS | Pre-commit (ruff, gitleaks), then every pull-request gate as a required check, with high and critical findings blocking. One suppression register with justification, owner and expiry is validated in CI and cross-checked with each tool's own ignore list. |
 | **Constraints: Stack** | PASS | Python 3.12, uv with a committed `uv.lock`, FastAPI, SQLAlchemy, pytest, OpenTelemetry, PostgreSQL, all as listed. |
-| **Constraints: Licences** | PASS | Shipped runtime dependencies are MIT, BSD or Apache licensed. **pg8000 (BSD-3) was chosen instead of psycopg (LGPL-3.0)** to meet the copyleft rule (research R1). Dev and CI tools (Semgrep, Docker Desktop, CodeRabbit and others) are development-only and exempt. |
-| **Constraints: Containers** | PASS | `python:3.12-slim` and `postgres:<major>-alpine`, both pinned by digest; non-root. |
+| **Constraints: Licences** (v2.2.0) | PASS | Every shipped runtime dependency has public source and is free to use. Most are MIT, BSD or Apache; **psycopg 3 is LGPL-3.0**, which v2.2.0 allows explicitly (research R1). Closed-source dev tools that are free (Docker Desktop, CodeRabbit) are development-only and exempt; there are no paid components, so no architecture decision record is needed. **Licence review before commercial use**: not triggered (the project is non-commercial). The release SBOM (R15) is the input it will use, and psycopg is the one copyleft component to look at. |
+| **Constraints: Containers** | PASS | `python:3.12-slim`, `postgres:<major>-alpine` and the ZAP image are all pinned by version tag and digest (no floating tags); non-root. Dependabot keeps the pins current through gated pull requests (R17). |
 | **Constraints: Cost** | PASS | kind, GitHub Actions and branch protection on a public repository, and CodeRabbit are all free; no architecture decision record needed. |
 | **Workflow: STRIDE** | N/A | The feature does not touch customer data, permissions, authentication or LLM prompts. |
 | **Workflow: required gates** | PASS | All pull-request gates are present (`contracts/ci-gates.md`). The five-database suite is not added: the conditional gate does not apply because no SQL generation, validation, execution or dialect code exists (spec revision 2026-12-15). Main gets DAST and fuzzing; promptfoo arrives with feature 007. Releases get an SBOM. Automated code and security review uses CodeRabbit (R13). |
@@ -121,7 +124,7 @@ src/text2sql/
 │   ├── health.py              # GET /health, GET /health/live
 │   └── tracing.py             # traceparent validation + trace middleware + X-Trace-Id
 ├── adapters/                  # vendor code lives only here (no import of config/api)
-│   └── postgres_probe.py      # PostgresProbe: SQLAlchemy + pg8000, SELECT 1, never raises
+│   └── postgres_probe.py      # PostgresProbe: SQLAlchemy + psycopg 3, SELECT 1, never raises
 ├── core/                      # pure standard library: no framework or vendor imports
 │   └── health.py              # DependencyStatus, DependencyCheck, DependencyProbe, HealthReport
 └── config/
@@ -145,6 +148,9 @@ tools/
 ├── suppressions.py            # register check + pip-audit-args (contracts/suppressions-register.md)
 └── ci_gates.py                # ZAP JSON report → fail on High
 
+ci/
+└── tool-images.Dockerfile     # never built: pin list (gitleaks, Trivy, ZAP, kind node) Dependabot updates (R17)
+
 deploy/
 ├── kind-config.yaml           # 1 node, hostPort 8000 → NodePort 30080
 └── k8s/
@@ -159,6 +165,7 @@ security/suppressions.toml     # the register (starts empty)
 .gitleaksignore  .trivyignore.yaml  .zap/rules.tsv   # native ignore lists (start empty)
 .github/
 ├── workflows/pr.yml  main.yml  release.yml
+├── dependabot.yml             # weekly grouped version updates: uv, docker, github-actions, pre-commit (R17)
 └── pull_request_template.md   # review checklist + /code-review fallback (R13)
 .coderabbit.yaml
 .pre-commit-config.yaml
@@ -177,14 +184,17 @@ production image contains only the app.
 Tasks should be ordered by user story priority. Within each story, the test is written and seen
 failing before the code (Principle VI).
 
-1. **Setup**: `pyproject.toml` (with ruff, pyright and import-linter configuration), `uv.lock`,
+1. **Setup**: `pyproject.toml` (with ruff, pyright and import-linter configuration, and the `ci`
+   dependency group), `uv.lock`, `ci/tool-images.Dockerfile` with `tools/ci_gates.py image`,
    package skeleton, `.gitignore`/`.dockerignore`.
 2. **US1 (P1)**: in order, core health model → probe adapter → `/health` → settings → Dockerfile
    → manifests → `tools/dev.py`.
 3. **US2 (P1)**: `pr.yml` jobs → suppression register and checker → branch protection docs →
+   `.github/dependabot.yml` (after the gates exist, so its first pull requests are gated) →
    CodeRabbit config and pull request template → planted-violation procedure in
    `CONTRIBUTING.md`.
-4. **US3 (P2)**: `.pre-commit-config.yaml`, plus the version-sync check.
+4. **US3 (P2)**: `.pre-commit-config.yaml` (local ruff hooks through uv, official gitleaks hook),
+   plus the gitleaks major-version check.
 5. **US4 (P2)**: redaction processor → logging setup → trace middleware → log-safety integration
    test.
 6. **US5 (P3)**: `main.yml` (kind + ZAP + Schemathesis + `tools/ci_gates.py`) → `release.yml`
@@ -198,7 +208,21 @@ The Phase 1 artifacts introduce nothing new that needs justification:
 - the OpenAPI contract declares 503 and 500, so fuzzing will not fail on documented behaviour;
 - the log schema forbids secrets;
 - the suppression contract enforces justification, owner and expiry (max 90 days);
-- the CI contract forbids `pull_request_target` and `continue-on-error`.
+- the CI contract forbids `pull_request_target` and `continue-on-error`;
+- the switch to psycopg 3 (R1) is a licence change only: the `DependencyProbe` design, the
+  import boundaries (now forbidding `psycopg` in core) and the fail-closed behaviour are
+  unchanged;
+- the ZAP image is pinned by digest like every other image (R14);
+- Dependabot (R17) is free (Cost) and adds no deployable service (V). Its pull requests pass
+  every required gate and never auto-merge (IX). It improves III and IX by keeping pinned
+  components patched.
+
+- every pin now lives in a file Dependabot reads (R17): CI Python tools in a `ci` group in
+  `uv.lock`; container tools and the kind node image in `ci/tool-images.Dockerfile`; ruff in
+  pre-commit runs from `uv.lock`, so the version conflict with R12 is gone. This adds no
+  deployable service (V): the tool-images file is never built. It strengthens III and IX,
+  because the security tools themselves stay patched. One item remains to verify on the first
+  Dependabot run (digest updates in Kubernetes manifests), with a fallback recorded in R17.
 
 **Result: PASS.**
 

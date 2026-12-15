@@ -49,8 +49,9 @@ check() -> DependencyStatus     # MUST NOT raise; any error or timeout → unrea
 ```
 
 Implemented by `adapters.postgres_probe.PostgresProbe`, which runs `SELECT 1` through a
-SQLAlchemy engine (`postgresql+pg8000`). The engine has `pool_pre_ping` and a connect timeout
-equal to `db_probe_timeout_seconds`.
+SQLAlchemy engine (`postgresql+psycopg`). The engine has `pool_pre_ping` and a connect timeout
+from `db_probe_timeout_seconds`, rounded up to whole seconds with a minimum of 2, because that is
+what libpq supports (research R1).
 
 ## HealthReport (core, frozen dataclass)
 

@@ -120,7 +120,7 @@ GitHub → Settings → Branches for `main`.
   the app in kind and pass; `zap.json` and the Schemathesis report are attached as artifacts.
 - Create a GitHub release (for example tag `v0.1.0`). The `sbom` job attaches
   `text2sql-v0.1.0.cdx.json`. Open it and confirm it lists both Debian packages and Python
-  packages such as `fastapi` and `pg8000`.
+  packages such as `fastapi` and `psycopg`.
 
 ## 6. Local test commands (for development)
 

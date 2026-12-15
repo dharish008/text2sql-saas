@@ -8,8 +8,8 @@ the same pull request.
 
 | Hook | Blocks commit on |
 |---|---|
-| `ruff` (lint) | any lint finding |
-| `ruff-format` | unformatted file (it rewrites the file; the developer re-stages) |
+| `ruff` (lint; local hook running `uv run ruff check`) | any lint finding |
+| `ruff-format` (local hook running `uv run ruff format`) | unformatted file (it rewrites the file; the developer re-stages) |
 | `gitleaks` | any secret in staged changes not in `.gitleaksignore` |
 
 ## Pull request (`.github/workflows/pr.yml`, all required)
@@ -48,5 +48,8 @@ integration suite (003), the eval suite and promptfoo red-team tests (007 onward
 
 - Triggered by `pull_request`, never `pull_request_target`.
 - Top-level `permissions: contents: read`; widened per job only where needed (`sbom`: `contents: write`).
-- Third-party actions are pinned to full commit SHAs; container images to digests.
+- Third-party actions are pinned to full commit SHAs; container images to version tag plus digest.
+- Tool versions are written only in the files Dependabot reads (research R17): `uv.lock`,
+  `ci/tool-images.Dockerfile`, `Dockerfile`, `deploy/k8s/*.yaml`, `.pre-commit-config.yaml` and
+  workflow `uses:` lines. A version written inside a workflow `run:` command is not allowed.
 - No `paths` filters on required jobs, and no `continue-on-error`.

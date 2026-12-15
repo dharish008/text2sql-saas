@@ -2,7 +2,7 @@
 
 **Feature**: `001-foundation-devsecops` | **Date**: 2026-12-15
 
-Each entry records the decision, why, and what else was considered. Exact tool versions are
+Each entry records the decision, why, and what else was considered (R17 covers keeping pins up to date). Exact tool versions are
 not fixed here: they are chosen as the latest stable release at implementation time and then
 pinned (in `uv.lock`, `.pre-commit-config.yaml`, image digests and action commit SHAs), so the
 plan does not go stale.
@@ -11,15 +11,26 @@ plan does not go stale.
 
 ## R1. PostgreSQL driver for the health probe
 
-- **Decision**: SQLAlchemy 2 (synchronous) with **pg8000**.
-- **Rationale**: psycopg 3 is LGPL-3.0. The constitution allows copyleft components in the
-  self-hosted edition only as separate services, and a driver runs in-process. pg8000 is
-  BSD-3-Clause, pure Python (no compiler or system libraries needed on Windows), and supported
-  by SQLAlchemy 2 as `postgresql+pg8000://`. Its lower speed does not matter for a single
-  `SELECT 1` probe. Decided by the project owner on 2026-12-15.
-- **Alternatives**: psycopg 3 (fastest, but needs a constitution amendment or a recorded
-  deviation); asyncpg (Apache-2.0, but async only, and the app is deliberately synchronous for
-  simplicity).
+- **Decision**: SQLAlchemy 2 (synchronous) with **psycopg 3**, installed as `psycopg[binary]`;
+  dialect URL `postgresql+psycopg://`. Decided by the project owner on 2026-12-16 (this replaces
+  the 2026-12-15 pg8000 choice).
+- **Rationale**: psycopg 3 is SQLAlchemy's mainstream PostgreSQL driver: the best documented
+  and most widely used, so later features (003 onward) get the fewest surprises. The `binary`
+  extra ships prebuilt wheels that bundle `libpq` for Windows and Linux, so no compiler or
+  system PostgreSQL client is needed on developer machines or in the `python:3.12-slim` image.
+  **Licence**: LGPL-3.0, which constitution v2.2.0 allows ("any OSI-approved licence, including
+  copyleft such as … LGPL"). It is copyleft, so it is one of the components the pre-commercial
+  licence review must look at (the release SBOM lists it).
+- **Note on the timeout**: libpq's `connect_timeout` is whole seconds and treats values below 2
+  as 2. The probe therefore passes `connect_args={"connect_timeout": max(2,
+  ceil(db_probe_timeout_seconds))}`; the default of 2.0 is unaffected.
+- **Note on `binary`**: psycopg's docs present the binary package as the easy install, and
+  building against a system `libpq` (`psycopg[c]`) as the option for tuned production builds.
+  For a health probe in a slim image the bundled `libpq` is the simpler choice; revisit only if a
+  later feature needs a specific `libpq` version.
+- **Alternatives**: pg8000 (BSD-3, pure Python; it was chosen only because of the pre-v2.2.0
+  copyleft rule, which no longer applies, and it is less widely used with SQLAlchemy); asyncpg
+  (Apache-2.0, but async only, and the app is deliberately synchronous for simplicity).
 
 ## R2. Settings and secrets
 
@@ -98,7 +109,7 @@ plan does not go stale.
      imports a higher one.
   2. **Forbidden, core stays pure**: `text2sql.core` must not import `text2sql.config`,
      `fastapi`, `starlette`, `uvicorn`, `pydantic`, `pydantic_settings`, `sqlalchemy`,
-     `pg8000`, `structlog` or `opentelemetry`. It may use only the standard library.
+     `psycopg`, `structlog` or `opentelemetry`. It may use only the standard library.
   3. **Forbidden, adapters take values not settings**: `text2sql.adapters` must not import
      `text2sql.config`.
 - `include_external_packages = true` is required so third-party packages can be named in
@@ -149,7 +160,9 @@ plan does not go stale.
   - `automountServiceAccountToken: false`;
   - CPU and memory requests and limits.
 - **App image**: a multi-stage `Dockerfile`, with both stages on `python:3.12-slim@sha256:…`.
-  The builder copies `uv` from its pinned image and runs `uv sync --frozen --no-dev
+  The `uv` binary comes from a named stage, `FROM ghcr.io/astral-sh/uv:<version>@sha256:… AS uv`,
+  so Dependabot can see and update it (R17); the builder does `COPY --from=uv` and runs
+  `uv sync --frozen --no-dev
   --no-editable`. The runtime stage copies only `/app/.venv`, sets `USER 10001` and runs
   `uvicorn text2sql.api.app:create_app --factory --host 0.0.0.0 --port 8000`.
 - **Alternatives**: Helm (not needed yet); Docker Compose (the constitution requires kind);
@@ -198,15 +211,29 @@ plan does not go stale.
   | `import-boundaries` | `lint-imports` | any broken contract |
   | `unit-tests` | `pytest tests/unit --disable-socket` (pytest-socket blocks the network) | any failure |
   | `integration-tests` | `pytest tests/integration` (real PostgreSQL through Testcontainers) | any failure |
-  | `sast` | `semgrep scan --config p/python --config p/owasp-top-ten --metrics=off --severity ERROR --error` | ERROR-severity (high) findings |
-  | `dependency-scan` | `uv export --frozen --all-groups` then `pip-audit -r … --require-hashes --disable-pip --strict` plus `--ignore-vuln` from the suppression file | any non-suppressed vulnerability |
-  | `secret-scan` | the pinned gitleaks container, `gitleaks git` over the pull request's commits | any non-suppressed finding |
-  | `image-scan` | build the image, then `trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` | high or critical |
-  | `config-scan` | `trivy config --severity HIGH,CRITICAL --exit-code 1 deploy/ Dockerfile` | high or critical |
+  | `sast` | `uv run --group ci semgrep scan --config p/python --config p/owasp-top-ten --metrics=off --severity ERROR --error` | ERROR-severity (high) findings |
+  | `dependency-scan` | `uv export --frozen --all-groups` then `uv run --group ci pip-audit -r … --require-hashes --disable-pip --strict` plus `--ignore-vuln` from the suppression file | any non-suppressed vulnerability |
+  | `secret-scan` | the gitleaks image named in `ci/tool-images.Dockerfile`, `gitleaks git` over the pull request's commits | any non-suppressed finding |
+  | `image-scan` | build the image, then the Trivy image from `ci/tool-images.Dockerfile` runs `trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` | high or critical |
+  | `config-scan` | the same Trivy image runs `trivy config --severity HIGH,CRITICAL --exit-code 1 deploy/ Dockerfile` | high or critical |
+
+- **Where CI tool versions live** (so Dependabot can update all of them, R17):
+  - **Python tools** (Semgrep, pip-audit, Schemathesis) are in a `ci` dependency group in
+    `pyproject.toml`, locked in `uv.lock`, and run with `uv run --group ci …`. The group is not
+    in `default-groups`, so developers' `uv sync` does not install it. As a bonus, pip-audit
+    also audits these tools.
+  - **Container tools** (gitleaks, Trivy, ZAP) and the **kind node image** are each declared
+    once, as a named `FROM <image>:<version>@sha256:… AS <name>` line in
+    `ci/tool-images.Dockerfile`. That file is never built: it is a pin list that Dependabot's
+    `docker` ecosystem can read. Workflows and `tools/dev.py` get an image reference with
+    `uv run tools/ci_gates.py image <name>`, which reads that file. Nothing else contains these
+    references.
   | `suppressions` | `uv run tools/suppressions.py check` (R11) | missing fields, expired entries or entries out of sync |
 
 - **Integration tests on a pull request**: Principle VI requires real containerised databases
   for SQL behaviour, and the probe runs SQL. Testcontainers runs the same pinned Postgres image
+  (the test fixture reads the `image:` line from `deploy/k8s/postgres-deployment.yaml`, so there
+  is one pin, updated by Dependabot)
   on Windows (Docker Desktop) and on GitHub's Ubuntu runners.
 - **Semgrep severity**: Semgrep uses ERROR, WARNING and INFO rather than high and critical. The
   plan treats **ERROR as high** and blocks only on it, matching the constitution's
@@ -266,15 +293,22 @@ plan does not go stale.
 
 ## R12. Pre-commit
 
-- **Decision**: the `pre-commit` framework with the official `ruff-pre-commit` hooks (`ruff` and
-  `ruff-format`) and the official `gitleaks` hook, run on staged files. It is installed with
+- **Decision**: the `pre-commit` framework, run on staged files. It is installed with
   `uv run pre-commit install`; `pre-commit` is a dev dependency.
+  - **ruff**: two `repo: local` hooks (`language: system`) that run `uv run ruff check` and
+    `uv run ruff format`, so pre-commit uses **the ruff in `uv.lock`**, exactly the one CI uses.
+  - **gitleaks**: the official `gitleaks` hook, pinned by `rev`.
 - **Keeping it the same as CI (FR-017)**:
-  - Ruff reads the same `[tool.ruff]` section of `pyproject.toml` in both places.
-  - The ruff version pinned in `.pre-commit-config.yaml` must equal the version in `uv.lock`,
-    and the gitleaks version pinned there must equal the image tag used in CI.
-  - `tools/suppressions.py check` also compares these versions, so a mismatch fails the
-    `suppressions` job.
+  - **ruff** has one version (from `uv.lock`) and one configuration (`[tool.ruff]`), so local
+    and CI results cannot differ, and no ruff version check is needed.
+  - **gitleaks** has one configuration file (`.gitleaks.toml`, plus `.gitleaksignore`), read by
+    both the hook and CI. Its version exists in two places (the hook `rev` and the CI image in
+    `ci/tool-images.Dockerfile`), which Dependabot updates in separate weekly pull requests. So
+    `tools/suppressions.py check` requires the **same major version** in both places, not the
+    exact same version. Minor and patch versions may differ for up to about a week. That is
+    accepted because CI is the gate that blocks; pre-commit is the early warning. A gitleaks
+    major update fails the check until the other pin is bumped in the same pull request, which
+    is intended, since majors can change rules.
 - **Alternatives**: running pre-commit itself in CI (duplicates the dedicated jobs and is slower
   per tool); Husky or lefthook (needs Node, or a second hook tool).
 
@@ -312,16 +346,18 @@ plan does not go stale.
   2. runs `uv run tools/dev.py up`, which creates the cluster from the same
      `deploy/kind-config.yaml` and deploys exactly as developers do, so the CI path tests the
      developer path (and SC-001's start command is exercised on every merge);
-  3. **runs ZAP**: the pinned `ghcr.io/zaproxy/zaproxy:stable` image runs
+  3. **runs ZAP**: the ZAP image pinned by version tag **and digest**
+     (`ghcr.io/zaproxy/zaproxy:<version>@sha256:…`, never the floating `stable` tag, so every
+     image in the project is pinned the same way, declared in `ci/tool-images.Dockerfile`) runs
      `zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi -J zap.json -I`. Then
      `tools/ci_gates.py zap zap.json` fails the job if any alert has **riskcode 3 (High)** and
      is not ignored in `.zap/rules.tsv`. ZAP has no "critical" level, so High is its top level;
-  4. **runs Schemathesis**: `schemathesis run http://localhost:8000/openapi.json --checks all`,
-     with the version pinned through `uvx`. It fails on any server error or schema-conformance
+  4. **runs Schemathesis**: `uv run --group ci schemathesis run http://localhost:8000/openapi.json
+     --checks all`, with the version locked in `uv.lock`. It fails on any server error or schema-conformance
      failure;
   5. uploads both reports as workflow artifacts.
-- **Rationale**: Using the official ZAP image and Schemathesis CLI directly keeps their
-  versions pinned in one place. A 20-line results check gives an exact "High blocks" rule
+- **Rationale**: Using the official ZAP image and Schemathesis CLI directly keeps each version
+  pinned in one place that Dependabot updates (R17). A 20-line results check gives an exact "High blocks" rule
   rather than ZAP's per-rule warn/fail settings.
 - **Alternatives**: `zaproxy/action-api-scan` (its pass/fail rules are per rule, not by risk);
   scanning on every pull request (slower; the constitution puts it on main).
@@ -329,7 +365,8 @@ plan does not go stale.
 ## R15. Release SBOM (FR-025)
 
 - **Decision**: `.github/workflows/release.yml`, triggered on `release: published`. It builds
-  the image, then runs `trivy image --format cyclonedx --output text2sql-<tag>.cdx.json`, then
+  the image, then the Trivy image from `ci/tool-images.Dockerfile` runs
+  `trivy image --format cyclonedx --output text2sql-<tag>.cdx.json`, then
   `gh release upload`. The job has `permissions: contents: write`.
 - **Rationale**: Trivy finds both the operating-system packages **and** the Python packages
   installed in the image's virtual environment. So **one** CycloneDX SBOM covers "application
@@ -344,3 +381,60 @@ plan does not go stale.
   call fails the test. Integration tests run separately without it.
 - **Alternatives**: trusting review (fails open); patching `socket` by hand in a conftest
   (reinvents pytest-socket).
+
+## R17. Keeping pins current
+
+- **Decision**: Dependabot **version updates** (free), configured in `.github/dependabot.yml`
+  (`version: 2`), for four ecosystems, each on a **weekly** schedule:
+
+  | Ecosystem | `directories` | What it updates |
+  |---|---|---|
+  | `uv` | `/` | `pyproject.toml` and `uv.lock`: runtime, dev and `ci` dependencies (Semgrep, pip-audit, Schemathesis, ruff) |
+  | `docker` | `/`, `/deploy/k8s`, `/ci` | `FROM` images in the `Dockerfile` (including the `uv` stage), `image:` references in the Kubernetes manifests, and the CI tool images and kind node image in `ci/tool-images.Dockerfile` |
+  | `github-actions` | `/` | `uses:` references in `.github/workflows/*.yml` |
+  | `pre-commit` | `/` | the gitleaks hook `rev` in `.pre-commit-config.yaml` (the ruff hooks are local and use `uv.lock`) |
+
+  Each ecosystem has one group with `update-types: [minor, patch]`, so all minor and patch
+  updates for that ecosystem arrive as **one pull request per ecosystem per week**. **Major**
+  updates are left ungrouped, so each comes as its own pull request: majors are where breaking
+  changes live and deserve a separate review.
+- **Pins stay pins**: an image written as `name:tag@sha256:…` gets both the tag and the digest
+  updated. An action pinned to a commit SHA gets a new SHA and its trailing `# vX.Y.Z` version
+  comment updated. Dependabot never turns a pin back into a floating reference.
+- **Same gates**: Dependabot pull requests are ordinary `pull_request` events from a branch of
+  this repository, so the following applies to them unchanged:
+  - every required check in `contracts/ci-gates.md` runs;
+  - branch protection applies (R10), and CodeRabbit reviews them (R13);
+  - they run with a read-only token and no Actions secrets, which none of the gates need;
+  - **auto-merge is not enabled**. A maintainer merges once the checks are green.
+- **Rationale**: Pinning by digest and SHA (R9, R14) makes every build reproducible and stops a
+  moved tag from changing what runs. The cost is that pins age and miss security fixes.
+  Dependabot is free, built into GitHub, and turns every update into a pull request that must
+  pass the same gates as human changes. Weekly grouping keeps the review load to about four
+  pull requests a week.
+- **Alternatives**: Renovate (more powerful, and its regex managers can update versions in any
+  file, but it has much more configuration to learn; not needed, because every pin was moved
+  into a file Dependabot reads, as listed below);
+  Dependabot security updates only (pins would still age between advisories); updating by hand
+  (gets forgotten).
+- **Every pin is in a file Dependabot reads** (project owner decision, 2026-12-15). Dependabot
+  only updates versions in files it understands, so pins that would have sat inside workflow
+  commands, test code or hook revisions were moved:
+
+  | Pin | Lives in | Updated by |
+  |---|---|---|
+  | Semgrep, pip-audit, Schemathesis | `ci` group in `pyproject.toml` / `uv.lock` (R9) | `uv` |
+  | ruff (CI and pre-commit) | `uv.lock`; the pre-commit hooks are local and call `uv run ruff` (R12) | `uv` |
+  | gitleaks, Trivy, ZAP images; kind node image | `ci/tool-images.Dockerfile`, read by `tools/ci_gates.py image` (R9) | `docker` |
+  | `uv` binary in the app image | named `FROM … AS uv` stage in `Dockerfile` (R7) | `docker` |
+  | PostgreSQL image (cluster **and** Testcontainers) | `deploy/k8s/postgres-deployment.yaml`, read by the test fixture (R9) | `docker` |
+  | gitleaks pre-commit hook | `rev` in `.pre-commit-config.yaml` | `pre-commit` |
+  | GitHub Actions | `uses: …@<sha> # vX.Y.Z` | `github-actions` |
+
+  **Rule** (it goes in `CONTRIBUTING.md`): no version or digest may be written anywhere except
+  these files. A new tool gets its pin in one of them in the same pull request that adds it.
+- **To verify on the first Dependabot run**: the official docs confirm tag updates in Kubernetes
+  manifests, but not, explicitly, digest updates there. If a manifest's digest is not updated
+  along with its tag, the `config-scan` and integration jobs still pass (the old digest is still
+  valid). The fallback is to declare the Postgres image in `ci/tool-images.Dockerfile` too, and
+  have `tools/dev.py` set it with `kustomize edit set image`.
