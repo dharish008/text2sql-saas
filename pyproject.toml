@@ -58,6 +58,10 @@ build-backend = "uv_build"
 [tool.ruff]
 # Wrap lines at 100 characters (ruff's default is 88): fewer awkward breaks.
 line-length = 100
+# Lint only our own code. .specify/ and .claude/ hold Spec Kit's tooling, which we
+# do not maintain; this is lint scope, not a finding suppression. extend-exclude
+# adds to ruff's built-in excludes (such as .venv) instead of replacing them.
+extend-exclude = [".specify", ".claude"]
 
 [tool.ruff.lint]
 # E/F: basic style errors and real bugs (unused imports, undefined names).
