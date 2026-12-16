@@ -59,11 +59,11 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 **⚠️ CRITICAL**: US1 and US4 cannot start until this phase is complete.
 
-- [ ] T007 Write failing unit tests in `tests/unit/test_settings.py` for `text2sql.config.settings.Settings`:
+- [X] T007 Write failing unit tests in `tests/unit/test_settings.py` for `text2sql.config.settings.Settings`:
   - every field loads from its `TEXT2SQL_` environment variable, with the defaults and rules of data-model.md `Settings.db_host`, `Settings.db_port`, `Settings.db_name`, `Settings.db_user`, `Settings.db_password`, `Settings.db_probe_timeout_seconds` and `Settings.log_level`;
   - `repr()`, `str()` and `model_dump()` never reveal `db_password`;
   - a missing `TEXT2SQL_DB_PASSWORD` raises an error that names the variable but contains no value.
-- [ ] T008 Implement `src/text2sql/config/settings.py` (pydantic-settings `BaseSettings`, `env_prefix="TEXT2SQL_"`) with the fields data-model.md `Settings.db_host`, `Settings.db_port`, `Settings.db_name`, `Settings.db_user`, `Settings.db_password` (`SecretStr`), `Settings.db_probe_timeout_seconds` and `Settings.log_level`, per research R2, so that T007 passes. Add a helper `secret_values()` that returns the plain secret strings, for the log redactor to use (US4).
+- [X] T008 Implement `src/text2sql/config/settings.py` (pydantic-settings `BaseSettings`, `env_prefix="TEXT2SQL_"`) with the fields data-model.md `Settings.db_host`, `Settings.db_port`, `Settings.db_name`, `Settings.db_user`, `Settings.db_password` (`SecretStr`), `Settings.db_probe_timeout_seconds` and `Settings.log_level`, per research R2, so that T007 passes. Add a helper `secret_values()` that returns the plain secret strings, for the log redactor to use (US4).
 
 **Checkpoint**: settings are ready, so user story work can begin.
 

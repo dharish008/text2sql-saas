@@ -77,6 +77,10 @@ select = ["E", "F", "I", "B", "UP", "S", "PGH"]
 # research R11), so it lives here and changes through normal review.
 "tests/**" = ["S101"]
 
+[tool.ruff.lint.isort]
+# Our own package: its imports form a separate group after third-party imports.
+known-first-party = ["text2sql"]
+
 [tool.pyright]
 # Folders to type-check (tools/ will hold dev.py and the CI helpers).
 include = ["src", "tests", "tools"]
