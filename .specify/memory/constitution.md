@@ -96,6 +96,9 @@ directly.
   hooks first, then CI.
 - High or critical findings MUST block merge.
 - Any suppressed finding MUST be recorded with a justification, an owner and an expiry date.
+- Standing lint configuration (for example, allowing assert statements in tests) is policy, not a
+  finding suppression: it lives in `pyproject.toml` with a comment explaining why, and changes
+  through normal review. The suppression rule above applies to individual findings.
 
 Rationale: security issues are cheapest to fix where they are introduced, and suppressions
 without an expiry become permanent.
@@ -108,7 +111,8 @@ without an expiry become permanent.
   Logto (identity: Logto Cloud for the SaaS edition; self-hosted Logto or the customer's own
   OIDC provider for the self-hosted edition).
 - **Supported customer databases**: PostgreSQL, MySQL, SQL Server, Oracle, SQLite. Any feature
-  that touches SQL MUST be tested on all five.
+  that runs SQL against customer databases MUST be tested on all five. The application's own
+  database is tested against PostgreSQL only.
 - **Data handling**: sample values and result rows MUST NOT be sent to the LLM unless the tenant
   opts in (default off). Secrets live only in the secret store, never in code, committed files
   or images.
@@ -146,13 +150,19 @@ without an expiry become permanent.
   app running in kind: DAST (OWASP ZAP API scan)
   and API fuzzing from the OpenAPI schema (Schemathesis); LLM red-team tests for prompt
   injection and data exfiltration (promptfoo).
+- **Gate applicability**: a gate that tests a capability applies from the feature that introduces
+  that capability. The five-database integration suite (on pull requests and on main) applies
+  from feature 003, which first connects to customer databases. The LLM red-team tests apply
+  from feature 007, the first LLM use. Every other gate applies from feature 001.
 - **Every release MUST** publish an SBOM.
 - Changes to SQL validation, execution limits or permissions MUST add tests proving unsafe or
   unauthorised queries are rejected.
 - A release MUST be blocked if execution accuracy drops by more than 2 percentage points or the
   false-answer rate rises, compared with the previous release.
 - Every pull request MUST get an automated code review and security review before merge.
-  Significant decisions are recorded as ADRs in `docs/adr/`.
+- Decisions affecting one feature are recorded in that feature's `research.md`. Decisions
+  affecting several features, or adopting a paid service, are also recorded as ADRs in
+  `docs/adr/`.
 
 ## Governance
 
@@ -167,4 +177,4 @@ without an expiry become permanent.
 - Runtime development guidance (coding style, explanation and commenting expectations) lives in
   `CLAUDE.md`.
 
-**Version**: 2.2.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-15
+**Version**: 2.2.1 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-16
