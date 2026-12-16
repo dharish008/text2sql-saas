@@ -30,26 +30,26 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 **Purpose**: the Python project and its tool configuration.
 
-- [ ] T001 Create `pyproject.toml` and `.python-version` (`3.12`), per plan.md Technical Context:
+- [X] T001 Create `pyproject.toml` and `.python-version` (`3.12`), per plan.md Technical Context:
   - **project**: name `text2sql`, `requires-python = ">=3.12,<3.13"`, src layout.
   - **Runtime dependencies**: fastapi, uvicorn, pydantic-settings, sqlalchemy>=2, psycopg[binary], structlog, opentelemetry-api, opentelemetry-sdk.
   - **`[dependency-groups]`**: `dev` = ruff, pyright, import-linter, pytest, pytest-socket, testcontainers[postgres], pre-commit; `ci` = semgrep, pip-audit, schemathesis.
   - **`[tool.uv] default-groups = ["dev"]`**, so `ci` is never installed by a plain `uv sync` (research R9).
-- [ ] T002 Add tool configuration to `pyproject.toml`:
+- [X] T002 Add tool configuration to `pyproject.toml`:
   - **`[tool.ruff]`**:
     - lint `select` includes `E`, `F`, `I`, `B`, `UP`, `S` (security) and `PGH` (no bare `noqa`);
     - `per-file-ignores` allows `S101` under `tests/`, with a comment explaining that this is policy, not a suppression (research R11).
   - **`[tool.pyright]`**: strict for `src/`, standard for `tests/` and `tools/`.
   - **`[tool.pytest.ini_options]`**: `testpaths`, plus markers `unit` and `integration`.
-- [ ] T003 Add the import-linter contracts to `pyproject.toml` under `[tool.importlinter]`, per research R5, with `include_external_packages = true`:
+- [X] T003 Add the import-linter contracts to `pyproject.toml` under `[tool.importlinter]`, per research R5, with `include_external_packages = true`:
   1. layers `text2sql.api` > `text2sql.adapters` > `text2sql.core`;
   2. `text2sql.core` forbidden from `text2sql.config`, fastapi, starlette, uvicorn, pydantic, pydantic_settings, sqlalchemy, psycopg, structlog, opentelemetry;
   3. `text2sql.adapters` forbidden from `text2sql.config`.
-- [ ] T004 [P] Create the empty package skeleton:
+- [X] T004 [P] Create the empty package skeleton:
   - `src/text2sql/__init__.py`, plus `api/`, `adapters/`, `core/`, `config/` each with an `__init__.py` (plan.md Project Structure);
   - `tests/unit/` and `tests/integration/`.
-- [ ] T005 [P] Create `.gitignore` (Python, `.venv`, reports), `.dockerignore` (everything except `src/`, `pyproject.toml`, `uv.lock`), and `.gitattributes` (`* text=auto eol=lf`, so shell, YAML and Python files stay identical on Windows and Linux CI).
-- [ ] T006 Run `uv lock` and commit `uv.lock`. Verify that `uv sync` installs `dev` but not `ci`, and that `uv run lint-imports` passes on the empty skeleton.
+- [X] T005 [P] Create `.gitignore` (Python, `.venv`, reports), `.dockerignore` (everything except `src/`, `pyproject.toml`, `uv.lock`), and `.gitattributes` (`* text=auto eol=lf`, so shell, YAML and Python files stay identical on Windows and Linux CI).
+- [X] T006 Run `uv lock` and commit `uv.lock`. Verify that `uv sync` installs `dev` but not `ci`, and that `uv run lint-imports` passes on the empty skeleton.
 
 ---
 
