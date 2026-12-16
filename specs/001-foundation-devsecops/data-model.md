@@ -19,7 +19,7 @@ Loaded once at startup from environment variables with the prefix `TEXT2SQL_`.
 | `db_name` | `str` | `TEXT2SQL_DB_NAME` | `text2sql` | non-empty |
 | `db_user` | `str` | `TEXT2SQL_DB_USER` | `text2sql` | non-empty |
 | `db_password` | `SecretStr` | `TEXT2SQL_DB_PASSWORD` | *(none)* | **required**; it always prints as `**********` |
-| `db_probe_timeout_seconds` | `float` | `TEXT2SQL_DB_PROBE_TIMEOUT_SECONDS` | `2.0` | > 0, ≤ 10 |
+| `db_probe_timeout_seconds` | `int` | `TEXT2SQL_DB_PROBE_TIMEOUT_SECONDS` | `2` | whole number from 2 to 10 (libpq's `connect_timeout` counts whole seconds and its minimum is 2) |
 | `log_level` | `str` | `TEXT2SQL_LOG_LEVEL` | `INFO` | one of DEBUG/INFO/WARNING/ERROR |
 
 - If a required value is missing, startup fails with an error that names the **variable**, never
@@ -49,9 +49,8 @@ check() -> DependencyStatus     # MUST NOT raise; any error or timeout → unrea
 ```
 
 Implemented by `adapters.postgres_probe.PostgresProbe`, which runs `SELECT 1` through a
-SQLAlchemy engine (`postgresql+psycopg`). The engine has `pool_pre_ping` and a connect timeout
-from `db_probe_timeout_seconds`, rounded up to whole seconds with a minimum of 2, because that is
-what libpq supports (research R1).
+SQLAlchemy engine (`postgresql+psycopg`). The engine has `pool_pre_ping`, and passes
+`db_probe_timeout_seconds` unchanged as libpq's `connect_timeout` (research R1).
 
 ## HealthReport (core, frozen dataclass)
 

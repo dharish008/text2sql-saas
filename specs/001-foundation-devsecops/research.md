@@ -22,8 +22,9 @@ plan does not go stale.
   copyleft such as … LGPL"). It is copyleft, so it is one of the components the pre-commercial
   licence review must look at (the release SBOM lists it).
 - **Note on the timeout**: libpq's `connect_timeout` is whole seconds and treats values below 2
-  as 2. The probe therefore passes `connect_args={"connect_timeout": max(2,
-  ceil(db_probe_timeout_seconds))}`; the default of 2.0 is unaffected.
+  as 2. So `db_probe_timeout_seconds` is defined as a whole number from 2 to 10 (data-model.md),
+  and the probe passes it unchanged: `connect_args={"connect_timeout": db_probe_timeout_seconds}`.
+  The setting therefore always means exactly what libpq does.
 - **Note on `binary`**: psycopg's docs present the binary package as the easy install, and
   building against a system `libpq` (`psycopg[c]`) as the option for tuned production builds.
   For a health probe in a slim image the bundled `libpq` is the simpler choice; revisit only if a
@@ -103,7 +104,9 @@ plan does not go stale.
 - **Decision**: `src/text2sql/{api,core,adapters,config}`. The health aggregation logic and a
   small `DependencyProbe` protocol live in `core`. The PostgreSQL probe is in
   `adapters/postgres_probe.py`. `api/app.py` holds `create_app()`, the **composition root**,
-  which wires settings, adapters and core.
+  which wires settings, adapters and core. Its signature is `create_app(probe=None)`. Production
+  passes nothing, so the real `PostgresProbe` is built from settings. Tests pass a stub
+  `DependencyProbe`, so unit tests need no database and no network.
 - **import-linter contracts** (in `pyproject.toml`, run as `lint-imports`):
   1. **Layers**: `text2sql.api` > `text2sql.adapters` > `text2sql.core`. A lower layer never
      imports a higher one.
@@ -128,6 +131,10 @@ plan does not go stale.
     returns `200` when healthy and `503` when unhealthy. This is what developers and CI call.
   - `GET /health/live` only answers "the process is up" (`200`). It is used for the Kubernetes
     liveness **and** readiness probes.
+- **Startup does not need the database**: SQLAlchemy's engine connects lazily (on the first
+  `check()`), so `create_app()` and Uvicorn start while the database is down. `/health/live`
+  answers 200 and `/health` answers 503 until the database is ready. This covers the spec edge
+  case where the database starts after the API.
 - **Rationale**: If readiness depended on the database, Kubernetes would remove the pod from
   the Service while the database is down. The developer could then not *see* the "unhealthy,
   database unreachable" answer that acceptance scenario US1-3 requires. Both status codes are
@@ -188,7 +195,10 @@ plan does not go stale.
   6. polls `GET /health` until it is healthy or a 5-minute timeout passes.
   `check-prereqs` checks `docker`, `kind`, `kubectl`, `uv` and `git` with `shutil.which`, then
   runs `docker info` to confirm Docker Desktop is *running*. Each missing item is named with a
-  link to install it.
+  link to install it. It also reads `kind version` and **warns** (without failing) when kind is
+  older than `MIN_KIND_VERSION`, a constant in `tools/dev.py` that is also documented in
+  `CONTRIBUTING.md`. It is set to the kind version CI uses at implementation time, because the
+  kind version decides the Kubernetes version (R17).
 - **Alternatives**: Makefile (no `make` on Windows by default); PowerShell plus bash scripts
   (two copies to keep in step); `tox`/`nox` (more to learn, no benefit here).
 
@@ -222,12 +232,11 @@ plan does not go stale.
     `pyproject.toml`, locked in `uv.lock`, and run with `uv run --group ci …`. The group is not
     in `default-groups`, so developers' `uv sync` does not install it. As a bonus, pip-audit
     also audits these tools.
-  - **Container tools** (gitleaks, Trivy, ZAP) and the **kind node image** are each declared
-    once, as a named `FROM <image>:<version>@sha256:… AS <name>` line in
-    `ci/tool-images.Dockerfile`. That file is never built: it is a pin list that Dependabot's
-    `docker` ecosystem can read. Workflows and `tools/dev.py` get an image reference with
-    `uv run tools/ci_gates.py image <name>`, which reads that file. Nothing else contains these
-    references.
+  - **Container tools** (gitleaks, Trivy, ZAP) are each declared once, as a named
+    `FROM <image>:<version>@sha256:… AS <name>` line in `ci/tool-images.Dockerfile`. That file
+    is never built: it is a pin list that Dependabot's `docker` ecosystem can read. Workflows get
+    an image reference with `uv run tools/ci_gates.py image <name>`, which reads that file.
+    Nothing else contains these references.
   | `suppressions` | `uv run tools/suppressions.py check` (R11) | missing fields, expired entries or entries out of sync |
 
 - **Integration tests on a pull request**: Principle VI requires real containerised databases
@@ -390,9 +399,9 @@ plan does not go stale.
   | Ecosystem | `directories` | What it updates |
   |---|---|---|
   | `uv` | `/` | `pyproject.toml` and `uv.lock`: runtime, dev and `ci` dependencies (Semgrep, pip-audit, Schemathesis, ruff) |
-  | `docker` | `/`, `/deploy/k8s`, `/ci` | `FROM` images in the `Dockerfile` (including the `uv` stage), `image:` references in the Kubernetes manifests, and the CI tool images and kind node image in `ci/tool-images.Dockerfile` |
+  | `docker` | `/`, `/deploy/k8s`, `/ci` | `FROM` images in the `Dockerfile` (including the `uv` stage), `image:` references in the Kubernetes manifests, and the CI tool images in `ci/tool-images.Dockerfile` |
   | `github-actions` | `/` | `uses:` references in `.github/workflows/*.yml` |
-  | `pre-commit` | `/` | the gitleaks hook `rev` in `.pre-commit-config.yaml` (the ruff hooks are local and use `uv.lock`) |
+  | `pre-commit` | `/` | the gitleaks hook `rev` in `.pre-commit-config.yaml` (the ruff hooks are local and use `uv.lock`). This entry is added together with `.pre-commit-config.yaml` (US3), so Dependabot never looks for a file that does not exist yet |
 
   Each ecosystem has one group with `update-types: [minor, patch]`, so all minor and patch
   updates for that ecosystem arrive as **one pull request per ecosystem per week**. **Major**
@@ -425,7 +434,7 @@ plan does not go stale.
   |---|---|---|
   | Semgrep, pip-audit, Schemathesis | `ci` group in `pyproject.toml` / `uv.lock` (R9) | `uv` |
   | ruff (CI and pre-commit) | `uv.lock`; the pre-commit hooks are local and call `uv run ruff` (R12) | `uv` |
-  | gitleaks, Trivy, ZAP images; kind node image | `ci/tool-images.Dockerfile`, read by `tools/ci_gates.py image` (R9) | `docker` |
+  | gitleaks, Trivy, ZAP images | `ci/tool-images.Dockerfile`, read by `tools/ci_gates.py image` (R9) | `docker` |
   | `uv` binary in the app image | named `FROM … AS uv` stage in `Dockerfile` (R7) | `docker` |
   | PostgreSQL image (cluster **and** Testcontainers) | `deploy/k8s/postgres-deployment.yaml`, read by the test fixture (R9) | `docker` |
   | gitleaks pre-commit hook | `rev` in `.pre-commit-config.yaml` | `pre-commit` |
@@ -433,6 +442,13 @@ plan does not go stale.
 
   **Rule** (it goes in `CONTRIBUTING.md`): no version or digest may be written anywhere except
   these files. A new tool gets its pin in one of them in the same pull request that adds it.
+- **kind node image: not pinned in our files** (project owner decision, 2026-12-16).
+  `tools/dev.py` creates the cluster with kind's default node image. Each kind release names
+  that image by digest in its own code, so the node image, and therefore the Kubernetes
+  version, **follows the installed kind version**. In CI the kind binary comes from the
+  SHA-pinned `helm/kind-action`, which the `github-actions` ecosystem updates. On developer
+  machines it is whatever kind is installed, and `check-prereqs` warns when that is older than
+  `MIN_KIND_VERSION` (R8).
 - **To verify on the first Dependabot run**: the official docs confirm tag updates in Kubernetes
   manifests, but not, explicitly, digest updates there. If a manifest's digest is not updated
   along with its tag, the `config-scan` and integration jobs still pass (the old digest is still

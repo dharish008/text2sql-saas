@@ -36,7 +36,7 @@ All technical decisions are in [research.md](./research.md).
 - CI-only Python tools (a `ci` dependency group, locked in `uv.lock`): Semgrep, pip-audit,
   Schemathesis.
 - CI-only container tools (pinned by tag and digest in `ci/tool-images.Dockerfile`): gitleaks,
-  Trivy, OWASP ZAP, plus the kind node image.
+  Trivy, OWASP ZAP. The kind node image follows the installed kind version (research R17).
 - Every version and digest lives in a file Dependabot updates (research R17).
 
 **Storage**: PostgreSQL (application database, official `postgres:<major>-alpine` pinned by
@@ -149,7 +149,7 @@ tools/
 └── ci_gates.py                # ZAP JSON report → fail on High
 
 ci/
-└── tool-images.Dockerfile     # never built: pin list (gitleaks, Trivy, ZAP, kind node) Dependabot updates (R17)
+└── tool-images.Dockerfile     # never built: pin list (gitleaks, Trivy, ZAP) Dependabot updates (R17)
 
 deploy/
 ├── kind-config.yaml           # 1 node, hostPort 8000 → NodePort 30080
@@ -172,6 +172,10 @@ security/suppressions.toml     # the register (starts empty)
 Dockerfile  .dockerignore
 pyproject.toml  uv.lock  .python-version
 CONTRIBUTING.md                # FR-026: prerequisites, commands, gates, branch protection, suppressions, planted-violation procedure (FR-014)
+docs/adr/                      # cross-feature decisions (constitution 2.2.1), each linking its research.md entry
+├── 0001-dependabot-and-pin-list.md    # research R9, R17
+├── 0002-coderabbit-review.md          # research R13
+└── 0003-postgresql-driver.md          # research R1
 ```
 
 **Structure Decision**: one Python package under `src/text2sql`, split into the four packages
@@ -185,21 +189,22 @@ Tasks should be ordered by user story priority. Within each story, the test is w
 failing before the code (Principle VI).
 
 1. **Setup**: `pyproject.toml` (with ruff, pyright and import-linter configuration, and the `ci`
-   dependency group), `uv.lock`, `ci/tool-images.Dockerfile` with `tools/ci_gates.py image`,
-   package skeleton, `.gitignore`/`.dockerignore`.
+   dependency group), `uv.lock`, package skeleton, `.gitignore`/`.dockerignore`.
 2. **US1 (P1)**: in order, core health model → probe adapter → `/health` → settings → Dockerfile
    → manifests → `tools/dev.py`.
-3. **US2 (P1)**: `pr.yml` jobs → suppression register and checker → branch protection docs →
+3. **US2 (P1)**: the pin list `ci/tool-images.Dockerfile` and its reader `tools/ci_gates.py
+   image` (first needed by `pr.yml`) → `pr.yml` jobs → suppression register and checker → branch protection docs →
    `.github/dependabot.yml` (after the gates exist, so its first pull requests are gated) →
    CodeRabbit config and pull request template → planted-violation procedure in
    `CONTRIBUTING.md`.
-4. **US3 (P2)**: `.pre-commit-config.yaml` (local ruff hooks through uv, official gitleaks hook),
-   plus the gitleaks major-version check.
+4. **US3 (P2)**: `.pre-commit-config.yaml` (local ruff hooks through uv, official gitleaks hook)
+   with its Dependabot `pre-commit` entry, plus the gitleaks major-version check.
 5. **US4 (P2)**: redaction processor → logging setup → trace middleware → log-safety integration
    test.
 6. **US5 (P3)**: `main.yml` (kind + ZAP + Schemathesis + `tools/ci_gates.py`) → `release.yml`
    (SBOM).
-7. **Polish**: `CONTRIBUTING.md`, then run every step of the quickstart and record results.
+7. **Polish**: `CONTRIBUTING.md`, the three ADRs in `docs/adr/`, then run every step of the
+   quickstart and record results.
 
 ## Constitution Check: post-design re-evaluation
 
@@ -218,7 +223,8 @@ The Phase 1 artifacts introduce nothing new that needs justification:
   components patched.
 
 - every pin now lives in a file Dependabot reads (R17): CI Python tools in a `ci` group in
-  `uv.lock`; container tools and the kind node image in `ci/tool-images.Dockerfile`; ruff in
+  `uv.lock`; container tools in `ci/tool-images.Dockerfile` (the kind node image follows the
+  installed kind version); ruff in
   pre-commit runs from `uv.lock`, so the version conflict with R12 is gone. This adds no
   deployable service (V): the tool-images file is never built. It strengthens III and IX,
   because the security tools themselves stay patched. One item remains to verify on the first

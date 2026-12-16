@@ -246,8 +246,9 @@ SBOM is attached to it.
   command, that run lint, formatting and secret scanning on staged changes.
 - **FR-016**: A commit containing a lint error, formatting error or secret MUST be refused with
   a message naming the file and problem.
-- **FR-017**: Pre-commit checks MUST use the same rules and configuration as the matching
-  pull-request gates, so a change that passes locally does not fail the same check in CI.
+- **FR-017**: Pre-commit checks MUST use the same configuration and the same major tool version
+  as the matching pull-request gates, so a change that passes locally does not fail the same
+  check in CI.
 
 **Traceability and safe logging (US4)**
 
@@ -330,7 +331,7 @@ SBOM is attached to it.
 - The application database in the local cluster is the project's own application database
   (PostgreSQL per the constitution Stack) and holds no customer data; no schema beyond what the
   health check needs is created in this feature.
-- The API exposes only the health check (and its machine-readable API description) in this
+- The API exposes only the health endpoints (and its machine-readable API description) in this
   feature, which is enough surface for the dynamic scan and fuzzing to run.
 - Out of scope: customer database connections and the five-database test setup (feature 003),
   login and tenants (feature 002), any LLM use, eval suite or prompt red-team testing (feature

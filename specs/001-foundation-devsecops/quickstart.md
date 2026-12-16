@@ -107,6 +107,11 @@ Optional extras (also must fail): `import fastapi` in `core` (`import-boundaries
 `runAsNonRoot` from `deploy/k8s` (`config-scan`), or add a register entry with a past date
 (`suppressions`).
 
+Optional fail-closed check: on a throw-away branch, point a gate at an unreachable
+vulnerability database (for example pip-audit with `--index-url http://127.0.0.1:9/`). The gate
+must **fail**, not pass silently (spec edge case: a tool or vulnerability database is
+unreachable).
+
 A clean pull request must show every check in `contracts/ci-gates.md` green, with merge allowed.
 Close the demo pull requests without merging, record the 4 out of 4 result with links in the
 acceptance notes, and delete the branches.
