@@ -43,7 +43,7 @@ All technical decisions are in [research.md](./research.md).
 digest). No schema in this feature; the probe runs `SELECT 1` only.
 
 **Testing**:
-- pytest. Unit tests run with `--disable-socket`, so they make no network calls.
+- pytest. Unit tests run with `--allow-hosts=127.0.0.1,::1`, so they make no network calls (research R16).
 - Integration tests use a real PostgreSQL container through Testcontainers (Principle VI).
 
 **Target Platform**:
@@ -132,7 +132,7 @@ src/text2sql/
     └── logging.py             # structlog setup + redact processor + secret registration
 
 tests/
-├── unit/                      # run with --disable-socket
+├── unit/                      # run with --allow-hosts=127.0.0.1,::1
 │   ├── test_health_report.py
 │   ├── test_traceparent.py
 │   ├── test_redaction.py

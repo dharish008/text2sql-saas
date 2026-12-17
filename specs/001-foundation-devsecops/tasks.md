@@ -10,7 +10,7 @@ description: "Task list for feature 001: Foundation and DevSecOps Pipeline"
 **Prerequisites**: plan.md, spec.md, research.md (R1–R17), data-model.md, contracts/, quickstart.md
 
 **Tests**: INCLUDED. Constitution Principle VI (non-negotiable) requires tests written first and
-**seen failing** before implementation. Unit tests run with `--disable-socket`; anything touching
+**seen failing** before implementation. Unit tests run with `--allow-hosts=127.0.0.1,::1`; anything touching
 SQL runs against real PostgreSQL through Testcontainers.
 
 **Organization**: tasks are grouped by user story, so each story can be built and tested on its own.
@@ -77,26 +77,26 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Tests for User Story 1 ⚠️ write first, see them fail
 
-- [ ] T009 [P] [US1] Create `deploy/k8s/postgres-deployment.yaml` before the tests that read it:
+- [X] T009 [P] [US1] Create `deploy/k8s/postgres-deployment.yaml` before the tests that read it:
   - a 1-replica Deployment `postgres` in namespace `text2sql`, image `postgres:<major>-alpine@sha256:<digest>`;
   - `emptyDir` volumes for `PGDATA`, `/var/run/postgresql` and `/tmp`;
   - `runAsNonRoot`, `runAsUser: 70`, `readOnlyRootFilesystem`, all capabilities dropped, `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, resource requests and limits;
   - env from Secret `text2sql-db` (research R7).
-- [ ] T010 [P] [US1] Create the shared integration fixture in `tests/integration/conftest.py`. It starts a Testcontainers PostgreSQL using the **image line read from `deploy/k8s/postgres-deployment.yaml`** (one pin, research R17), and yields connection parts plus a function that stops the container.
-- [ ] T011 [P] [US1] Write failing unit tests in `tests/unit/test_health_report.py` for core:
+- [X] T010 [P] [US1] Create the shared integration fixture in `tests/integration/conftest.py`. It starts a Testcontainers PostgreSQL using the **image line read from `deploy/k8s/postgres-deployment.yaml`** (one pin, research R17), and yields connection parts plus a function that stops the container.
+- [X] T011 [P] [US1] Write failing unit tests in `tests/unit/test_health_report.py` for core:
   - data-model.md `HealthReport.status` is `healthy` only when every data-model.md `DependencyCheck.status` is `reachable`;
   - an empty data-model.md `HealthReport.checks` gives `unhealthy`;
   - data-model.md `DependencyStatus` has exactly two values.
-- [ ] T012 [P] [US1] Write failing integration tests in `tests/integration/test_postgres_probe.py` for data-model.md `DependencyProbe.check`:
+- [X] T012 [P] [US1] Write failing integration tests in `tests/integration/test_postgres_probe.py` for data-model.md `DependencyProbe.check`:
   - it returns `reachable` against the running container;
   - it returns `unreachable` (never raises) when the container is stopped and when the host is wrong;
   - with the database stopped, it returns within `Settings.db_probe_timeout_seconds` plus 1 s.
-- [ ] T013 [P] [US1] Write failing integration tests in `tests/integration/test_health_endpoint.py`, using `fastapi.testclient.TestClient` on `create_app()` wired to the container:
+- [X] T013 [P] [US1] Write failing integration tests in `tests/integration/test_health_endpoint.py`, using `fastapi.testclient.TestClient` on `create_app()` wired to the container:
   - `GET /health` gives 200 and the `HealthReport` body from `contracts/health-api.openapi.yaml`;
   - after stopping the container it gives 503 `unhealthy`/`unreachable`, and the body contains no host, user, password or port (FR-005);
   - `GET /health/live` gives 200 `{"status":"alive"}` even when the database is down;
   - with the database **never started** (a probe pointed at a closed port), `create_app()` still starts, `GET /health/live` gives 200 and `GET /health` gives 503 (spec edge case: the database starts after the API; research R6).
-- [ ] T014 [P] [US1] Write a failing unit test in `tests/unit/test_openapi_contract.py`: `create_app(probe=<stub>)` produces an `/openapi.json` whose `/health` and `/health/live` responses (including the 200, 503 and 500 codes) and response schemas match `contracts/health-api.openapi.yaml`.
+- [X] T014 [P] [US1] Write a failing unit test in `tests/unit/test_openapi_contract.py`: `create_app(probe=<stub>)` produces an `/openapi.json` whose `/health` and `/health/live` responses (including the 200, 503 and 500 codes) and response schemas match `contracts/health-api.openapi.yaml`.
 - [ ] T015 [P] [US1] Write failing unit tests in `tests/unit/test_dev_cli.py` for `tools/dev.py`, with `shutil.which` and `subprocess.run` replaced by fakes (no real Docker):
   - `check-prereqs` prints `OK`/`MISSING: <name> — install: <url>` for each of docker, kind, kubectl, uv and git, and fails when `docker info` fails;
   - `check-prereqs` prints the `WARNING: kind … is older than …` line when the faked `kind version` is below `MIN_KIND_VERSION`, and still exits 0;
@@ -107,19 +107,19 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Implementation for User Story 1
 
-- [ ] T016 [US1] Implement `src/text2sql/core/health.py`, standard library only:
+- [X] T016 [US1] Implement `src/text2sql/core/health.py`, standard library only:
   - `DependencyStatus` enum, frozen `DependencyCheck` and `HealthReport` dataclasses, and the `DependencyProbe` `Protocol`, per data-model.md `DependencyStatus`, `DependencyCheck.name`, `DependencyCheck.status`, `HealthReport.status`, `HealthReport.checks` and `DependencyProbe.check`;
   - an `evaluate(probes)` function that builds the report (fail closed).
 
   This makes T011 pass.
-- [ ] T017 [US1] Implement `src/text2sql/adapters/postgres_probe.py`, `PostgresProbe`:
+- [X] T017 [US1] Implement `src/text2sql/adapters/postgres_probe.py`, `PostgresProbe`:
   - it is built from connection values passed in, never from settings, per the import contract;
   - it implements data-model.md `DependencyProbe.check` (never raises);
   - it builds the URL with `sqlalchemy.URL.create("postgresql+psycopg", …)`, uses `pool_pre_ping` and passes data-model.md `Settings.db_probe_timeout_seconds` unchanged as `connect_args={"connect_timeout": …}` (research R1), and runs `text("SELECT 1")`;
   - any exception means `unreachable`, logged through stdlib `logging` with no connection details (research R1, R6).
 
   This makes T012 pass.
-- [ ] T018 [US1] Implement `src/text2sql/api/health.py` (`GET /health` returns 200 or 503 with the `HealthReport` body; `GET /health/live`) and `src/text2sql/api/app.py` `create_app()`, the composition root:
+- [X] T018 [US1] Implement `src/text2sql/api/health.py` (`GET /health` returns 200 or 503 with the `HealthReport` body; `GET /health/live`) and `src/text2sql/api/app.py` `create_app()`, the composition root:
   - `create_app(probe=None)` (research R5): when `probe` is `None` it loads `Settings` and builds `PostgresProbe`; tests pass a stub `DependencyProbe` instead. It then registers routes;
   - it never connects at startup: SQLAlchemy's engine connects lazily on the first `check()`, so the app starts while the database is down (research R6);
   - the 503 and 500 responses are declared in the route metadata (research R6).

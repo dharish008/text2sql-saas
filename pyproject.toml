@@ -32,6 +32,8 @@ dev = [
     "pytest-socket",            # blocks network access in unit tests
     "testcontainers[postgres]", # starts a real PostgreSQL container for integration tests
     "pre-commit",               # runs checks before each commit
+    "httpx2",                   # HTTP client that FastAPI's TestClient needs
+    "pyyaml",                   # reads the YAML API contract in tests
 ]
 # Security tools only CI runs (research R9). Locked in uv.lock so Dependabot updates them.
 ci = [

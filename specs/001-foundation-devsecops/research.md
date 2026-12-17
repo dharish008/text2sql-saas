@@ -219,7 +219,7 @@ plan does not go stale.
   | `lint` | `ruff check` and `ruff format --check` (rules include `S`, ruff's security rules) | any finding |
   | `typecheck` | `pyright` (strict on `src/`, standard on `tests/` and `tools/`) | any error |
   | `import-boundaries` | `lint-imports` | any broken contract |
-  | `unit-tests` | `pytest tests/unit --disable-socket` (pytest-socket blocks the network) | any failure |
+  | `unit-tests` | `pytest tests/unit --allow-hosts=127.0.0.1,::1` (pytest-socket blocks every host except this machine, R16) | any failure |
   | `integration-tests` | `pytest tests/integration` (real PostgreSQL through Testcontainers) | any failure |
   | `sast` | `uv run --group ci semgrep scan --config p/python --config p/owasp-top-ten --metrics=off --severity ERROR --error` | ERROR-severity (high) findings |
   | `dependency-scan` | `uv export --frozen --all-groups` then `uv run --group ci pip-audit -r … --require-hashes --disable-pip --strict` plus `--ignore-vuln` from the suppression file | any non-suppressed vulnerability |
@@ -386,8 +386,14 @@ plan does not go stale.
 
 ## R16. Unit-test network isolation (Principle VI)
 
-- **Decision**: `pytest-socket`. The unit-test run uses `--disable-socket`, so any real network
-  call fails the test. Integration tests run separately without it.
+- **Decision**: `pytest-socket`. The unit-test run uses `--allow-hosts=127.0.0.1,::1`, so any connection to
+  another machine fails the test. Integration tests run separately without it.
+- **Why not `--disable-socket`** (changed during implementation, 2026-12-17): FastAPI's
+  `TestClient` runs an asyncio event loop, and on Windows asyncio creates an internal socket pair
+  over `127.0.0.1` for its own signalling. `--disable-socket` blocks every socket, that one
+  included, so unit tests using `TestClient` failed on Windows (on Linux asyncio uses a Unix
+  socket). Allowing only the local machine keeps the guarantee that matters (no real network
+  calls) and runs the same way on both.
 - **Alternatives**: trusting review (fails open); patching `socket` by hand in a conftest
   (reinvents pytest-socket).
 

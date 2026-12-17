@@ -48,7 +48,7 @@ paths:
                 additionalProperties: false
                 required: [status]
                 properties:
-                  status: { const: alive }
+                  status: { type: string, const: alive }
         "500": { $ref: "#/components/responses/InternalError" }
 components:
   headers:

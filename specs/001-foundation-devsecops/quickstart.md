@@ -133,7 +133,7 @@ GitHub → Settings → Branches for `main`.
 uv run ruff check; uv run ruff format --check
 uv run pyright
 uv run lint-imports
-uv run pytest tests/unit --disable-socket
+uv run pytest tests/unit --allow-hosts=127.0.0.1,::1
 uv run pytest tests/integration          # needs Docker Desktop running
 uv run tools/suppressions.py check
 ```
