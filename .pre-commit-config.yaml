@@ -1,0 +1,28 @@
+# Pre-commit hooks (research R12). Install once: `uv run pre-commit install`.
+# See CONTRIBUTING.md, "Pre-commit". Skipping these (--no-verify) skips nothing
+# in CI: the same checks run as required pull-request gates.
+repos:
+  # ruff runs through uv, so its version comes from uv.lock and its rules from
+  # pyproject.toml: exactly the ruff the `lint` CI job runs. No version here.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint)
+        entry: uv run ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff (format)
+        # Rewrites badly formatted files and fails the commit: re-stage and retry.
+        entry: uv run ruff format --force-exclude
+        language: system
+        types: [python]
+
+  # gitleaks on the staged changes, with the same .gitleaks.toml and
+  # .gitleaksignore as the `secret-scan` CI job. Its MAJOR version must equal
+  # the gitleaks stage in ci/tool-images.Dockerfile (tools/suppressions.py, rule 5).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config", ".gitleaks.toml"]

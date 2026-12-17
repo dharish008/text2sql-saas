@@ -1,0 +1,9 @@
+# Allowlist: ignore everything, then let back in only what the image build needs
+# (research R7). Any new file, such as a stray .env, is excluded automatically.
+*
+!src/
+!pyproject.toml
+!uv.lock
+
+# ...but not Python caches inside src/
+**/__pycache__

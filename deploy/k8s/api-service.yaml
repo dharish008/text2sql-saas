@@ -1,0 +1,16 @@
+# Exposes the API on the node's port 30080; kind-config.yaml maps it to
+# localhost:8000 on the developer's machine.
+apiVersion: v1
+kind: Service
+metadata:
+  name: text2sql-api
+  namespace: text2sql
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: text2sql-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      nodePort: 30080

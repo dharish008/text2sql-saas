@@ -1,0 +1,13 @@
+# The local kind cluster (research R7). No node image is set: kind uses its
+# default for the installed kind version (research R17).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    # Makes http://localhost:8000 reach the API's NodePort 30080 without any
+    # port-forward process. listenAddress keeps it reachable from this machine only.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8000
+        listenAddress: "127.0.0.1"
+        protocol: TCP

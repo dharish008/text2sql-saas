@@ -1,0 +1,39 @@
+# CodeRabbit: automated code and security review on every pull request
+# (FR-013, research R13). Free for public repositories. Its open comments block
+# the merge through branch protection's "require conversation resolution".
+# Fallback if it is unavailable: see .github/pull_request_template.md.
+language: en-GB
+
+reviews:
+  # "assertive" asks for a thorough review, not only the most important points.
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "**/*"
+      instructions: >-
+        Review for correctness AND security. Check the change against the
+        project constitution in .specify/memory/constitution.md (Principles
+        I-IX), in particular: fail closed on untrusted input (II), least
+        privilege (III), layer boundaries (IV), tests first (VI), no secrets
+        or credentials in logs or errors (VII), and every suppression
+        registered with justification, owner and expiry (IX).
+    - path: "src/text2sql/core/**"
+      instructions: >-
+        Core must use only the standard library: no FastAPI, SQLAlchemy,
+        pydantic, config or vendor SDK imports (Principle IV).
+    - path: ".github/workflows/**"
+      instructions: >-
+        Every `uses:` pinned to a full commit SHA with a version comment; no
+        pull_request_target, no `paths` filters, no continue-on-error; no tool
+        version written in a `run:` line (contracts/ci-gates.md).
+    - path: "security/suppressions.toml"
+      instructions: >-
+        Each entry must have a truthful, specific justification explaining why
+        the finding is not exploitable here, and an expiry within 90 days.
+
+chat:
+  auto_reply: true

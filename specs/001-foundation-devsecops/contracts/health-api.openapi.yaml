@@ -1,0 +1,97 @@
+# Contract for the HTTP API exposed in feature 001.
+# The running app's generated /openapi.json MUST match this contract.
+# API fuzzing (Schemathesis) and the DAST scan (ZAP) both read /openapi.json,
+# so every status code the app can return MUST be declared here.
+openapi: 3.1.0
+info:
+  title: text2sql API
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Full health report, including the application database check.
+      responses:
+        "200":
+          description: Every dependency is reachable.
+          headers:
+            X-Trace-Id: { $ref: "#/components/headers/X-Trace-Id" }
+            traceparent: { $ref: "#/components/headers/traceparent" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+              example: { status: healthy, checks: { database: { status: reachable } } }
+        "503":
+          description: At least one dependency is unreachable.
+          headers:
+            X-Trace-Id: { $ref: "#/components/headers/X-Trace-Id" }
+            traceparent: { $ref: "#/components/headers/traceparent" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+              example: { status: unhealthy, checks: { database: { status: unreachable } } }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Process liveness only (used by Kubernetes probes). Never touches the database.
+      responses:
+        "200":
+          description: The process is up.
+          headers:
+            X-Trace-Id: { $ref: "#/components/headers/X-Trace-Id" }
+            traceparent: { $ref: "#/components/headers/traceparent" }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: alive }
+        "500": { $ref: "#/components/responses/InternalError" }
+components:
+  headers:
+    X-Trace-Id:
+      description: Trace ID for this request (32 lowercase hex). Present on every response.
+      required: true
+      schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    traceparent:
+      description: W3C trace context for this request's server span.
+      required: true
+      schema: { type: string, pattern: "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" }
+  schemas:
+    DependencyCheck:
+      type: object
+      additionalProperties: false   # no error text, host or connection detail may be added
+      required: [status]
+      properties:
+        status: { type: string, enum: [reachable, unreachable] }
+    HealthReport:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [healthy, unhealthy] }
+        checks:
+          type: object
+          additionalProperties: false
+          required: [database]
+          properties:
+            database: { $ref: "#/components/schemas/DependencyCheck" }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error, trace_id]
+      properties:
+        error: { type: string, const: internal_error }
+        trace_id: { type: string, pattern: "^[0-9a-f]{32}$" }
+  responses:
+    InternalError:
+      description: Unexpected error. Carries only a generic code and the trace ID (no stack trace or internals).
+      headers:
+        X-Trace-Id: { $ref: "#/components/headers/X-Trace-Id" }
+        traceparent: { $ref: "#/components/headers/traceparent" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

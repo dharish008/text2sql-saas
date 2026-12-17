@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "text2sql/log-entry.schema.json",
+  "title": "text2sql structured log entry (one JSON object per line on stdout)",
+  "type": "object",
+  "required": ["timestamp", "level", "event", "logger", "process"],
+  "properties": {
+    "timestamp": { "type": "string", "format": "date-time", "description": "ISO-8601, UTC" },
+    "level": { "enum": ["debug", "info", "warning", "error", "critical"] },
+    "event": { "type": "string", "description": "Short message or event name, e.g. health_check_completed" },
+    "logger": { "type": "string", "description": "Logger name, e.g. text2sql.adapters.postgres_probe or uvicorn.access" },
+    "process": { "const": "api", "description": "Which app process wrote the entry (only 'api' in feature 001)" },
+    "trace_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "span_id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "exception": { "type": "string", "description": "Formatted traceback, redacted like every other string field" }
+  },
+  "additionalProperties": true,
+  "$comment": "Rules that a schema cannot express: (1) every entry written while handling a request MUST contain trace_id and span_id; (2) no string anywhere in the entry may contain a registered secret value, a URL with embedded credentials, or an unredacted value under a sensitive key (password, passwd, secret, token, authorization, cookie, api_key, dsn, connection_string, credential); such values appear only as \"[REDACTED]\"; (3) result rows are never logged (Principle VII)."
+}

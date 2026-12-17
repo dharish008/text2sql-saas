@@ -1,0 +1,156 @@
+# pyproject.toml: the project's "identity card".
+# Every modern Python tool (uv, pytest, ruff, pyright, import-linter) reads this file.
+
+[project]
+# The name must match the folder src/text2sql/, so that `import text2sql` works.
+name = "text2sql"
+version = "0.1.0"
+description = "Ask questions of your databases in plain language."
+# The constitution fixes Python 3.12. The upper limit stops uv from quietly
+# using a newer Python (such as 3.14) that we have not tested.
+requires-python = ">=3.12,<3.13"
+# Libraries the running app needs; these ship in the Docker image.
+# Exact versions are pinned in uv.lock (not here), and Dependabot updates them there.
+dependencies = [
+    "fastapi",            # web framework for the API
+    "uvicorn",            # the server that runs the FastAPI app
+    "pydantic-settings",  # reads settings from environment variables
+    "sqlalchemy>=2",      # database toolkit; 1.x has a different API, so require 2+
+    "psycopg[binary]",    # PostgreSQL driver; [binary] = prebuilt, no system libpq needed
+    "structlog",          # structured JSON logging
+    "opentelemetry-api",  # trace IDs: the API our code calls
+    "opentelemetry-sdk",  # trace IDs: the implementation behind that API
+]
+
+[dependency-groups]
+# Developer tools: installed on developer machines and in CI, never in the app image.
+dev = [
+    "ruff",                     # lint and format
+    "pyright",                  # type checker
+    "import-linter",            # enforces which layer may import which (Principle IV)
+    "pytest",                   # test runner
+    "pytest-socket",            # blocks network access in unit tests
+    "testcontainers[postgres]", # starts a real PostgreSQL container for integration tests
+    "pre-commit",               # runs checks before each commit
+    "httpx2",                   # HTTP client that FastAPI's TestClient needs
+    "pyyaml",                   # reads the YAML API contract in tests
+]
+# Security tools only CI runs (research R9). Locked in uv.lock so Dependabot updates them.
+# Semgrep is NOT here: it pins its own dependencies tightly (OpenTelemetry, structlog...),
+# which clashed with the app's, so it runs from a pinned container image instead
+# (ci/tool-images.Dockerfile, research R9).
+# The ">=" lower bounds stop uv from silently falling back to an old major version
+# if a future conflict appears: locking fails loudly instead.
+ci = [
+    "pip-audit>=2",     # known-vulnerability scan of dependencies
+    "schemathesis>=4",  # API fuzzing from the OpenAPI description
+]
+
+[tool.uv]
+# A plain `uv sync` installs `dev` only; CI adds `--group ci` when it needs it.
+default-groups = ["dev"]
+
+[build-system]
+# How to build src/text2sql into an installable package. uv installs our own
+# package into .venv this way, so tests import it like any other library.
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+# ---------------------------------------------------------------------------
+# Tool configuration. Editor, pre-commit and CI all read these same settings,
+# so a change that passes locally passes the same check in CI (FR-017).
+# ---------------------------------------------------------------------------
+
+[tool.ruff]
+# Wrap lines at 100 characters (ruff's default is 88): fewer awkward breaks.
+line-length = 100
+# Lint only our own code. .specify/ and .claude/ hold Spec Kit's tooling, which we
+# do not maintain; this is lint scope, not a finding suppression. extend-exclude
+# adds to ruff's built-in excludes (such as .venv) instead of replacing them.
+extend-exclude = [".specify", ".claude"]
+
+[tool.ruff.lint]
+# E/F: basic style errors and real bugs (unused imports, undefined names).
+# I: import order. B: common bug patterns. UP: modern Python 3.12 syntax.
+# S: security rules (part of the constitution's SAST gate).
+# PGH: forbids a bare "# noqa", so every silenced rule must be named.
+select = ["E", "F", "I", "B", "UP", "S", "PGH"]
+
+[tool.ruff.lint.per-file-ignores]
+# Allow `assert` (S101) in tests. pytest is built on assert; S101 exists because
+# Python drops asserts under -O, which only matters in app code.
+# This is policy, not a finding suppression (constitution v2.2.1, Principle IX;
+# research R11), so it lives here and changes through normal review.
+"tests/**" = ["S101"]
+
+[tool.ruff.lint.isort]
+# Our own package: its imports form a separate group after third-party imports.
+known-first-party = ["text2sql"]
+
+[tool.pyright]
+# Folders to type-check (tools/ will hold dev.py and the CI helpers).
+include = ["src", "tests", "tools"]
+# The shipped app code gets the strictest checking...
+strict = ["src"]
+# ...tests and tools get the normal level.
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+# Find installed libraries in ./.venv, not in a global Python.
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+# Only look for tests under tests/.
+testpaths = ["tests"]
+# A mistyped marker becomes an error instead of silently skipping a test in CI.
+addopts = ["--strict-markers"]
+# CI's unit-tests and integration-tests jobs select tests with -m unit / -m integration.
+markers = [
+    "unit: fast tests with no network or containers",
+    "integration: tests that start real containers (Docker required)",
+]
+
+# ---------------------------------------------------------------------------
+# Architecture rules (Principle IV, FR-011, research R5), checked by `lint-imports`.
+# Layers, highest first:  api  ->  adapters  ->  core.  Only api may import config.
+# ---------------------------------------------------------------------------
+
+[tool.importlinter]
+# The package whose imports are analysed.
+root_package = "text2sql"
+# Also track third-party imports, so contract 2 can name libraries like fastapi.
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+# A lower layer never imports a higher one (e.g. core may not import api).
+name = "Layers: api > adapters > core"
+type = "layers"
+layers = ["text2sql.api", "text2sql.adapters", "text2sql.core"]
+
+[[tool.importlinter.contracts]]
+# core is pure logic using the standard library only, so it is testable without
+# a database or web server, and vendors can change without touching it.
+# Every new runtime dependency MUST be added here in the same pull request.
+name = "core stays pure: standard library only"
+type = "forbidden"
+source_modules = ["text2sql.core"]
+forbidden_modules = [
+    "text2sql.config",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "pydantic",
+    "pydantic_settings",
+    "sqlalchemy",
+    "psycopg",
+    "structlog",
+    "opentelemetry",
+]
+
+[[tool.importlinter.contracts]]
+# Adapters receive plain values (host, port...) from create_app(); they never
+# read Settings themselves, so tests can pass any values in.
+name = "adapters take values, not settings"
+type = "forbidden"
+source_modules = ["text2sql.adapters"]
+forbidden_modules = ["text2sql.config"]
