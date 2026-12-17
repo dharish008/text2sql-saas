@@ -33,7 +33,7 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 - [X] T001 Create `pyproject.toml` and `.python-version` (`3.12`), per plan.md Technical Context:
   - **project**: name `text2sql`, `requires-python = ">=3.12,<3.13"`, src layout.
   - **Runtime dependencies**: fastapi, uvicorn, pydantic-settings, sqlalchemy>=2, psycopg[binary], structlog, opentelemetry-api, opentelemetry-sdk.
-  - **`[dependency-groups]`**: `dev` = ruff, pyright, import-linter, pytest, pytest-socket, testcontainers[postgres], pre-commit; `ci` = semgrep, pip-audit, schemathesis.
+  - **`[dependency-groups]`**: `dev` = ruff, pyright, import-linter, pytest, pytest-socket, testcontainers[postgres], pre-commit; `ci` = pip-audit>=2, schemathesis>=4 (Semgrep runs from its pinned image instead, research R9).
   - **`[tool.uv] default-groups = ["dev"]`**, so `ci` is never installed by a plain `uv sync` (research R9).
 - [X] T002 Add tool configuration to `pyproject.toml`:
   - **`[tool.ruff]`**:
@@ -155,7 +155,7 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Pin list and its reader (first needed by `pr.yml`, T030) ⚠️ test before code
 
-- [X] T024 [P] [US2] Create `ci/tool-images.Dockerfile`, the pin list that is never built (research R9, R17). It has one `FROM <image>:<version>@sha256:<digest> AS <name>` line for each of `gitleaks`, `trivy` and `zap` (`ghcr.io/zaproxy/zaproxy:<version>`, never `stable`, research R14), plus a header comment explaining the file's purpose.
+- [X] T024 [P] [US2] Create `ci/tool-images.Dockerfile`, the pin list that is never built (research R9, R17). It has one `FROM <image>:<version>@sha256:<digest> AS <name>` line for each of `gitleaks`, `trivy`, `semgrep` and `zap` (`ghcr.io/zaproxy/zaproxy:<version>`, never `stable`, research R14), plus a header comment explaining the file's purpose.
 - [X] T025 [P] [US2] Write failing unit tests in `tests/unit/test_ci_gates_image.py` for `tools/ci_gates.py image <name>`:
   - it prints the full `image:tag@sha256:…` reference for a known stage name;
   - it exits 1 with a clear message for an unknown name;

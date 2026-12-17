@@ -221,18 +221,28 @@ plan does not go stale.
   | `import-boundaries` | `lint-imports` | any broken contract |
   | `unit-tests` | `pytest tests/unit --allow-hosts=127.0.0.1,::1` (pytest-socket blocks every host except this machine, R16) | any failure |
   | `integration-tests` | `pytest tests/integration` (real PostgreSQL through Testcontainers) | any failure |
-  | `sast` | `uv run --group ci semgrep scan --config p/python --config p/owasp-top-ten --metrics=off --severity ERROR --error` | ERROR-severity (high) findings |
+  | `sast` | the Semgrep image named in `ci/tool-images.Dockerfile` runs `semgrep scan --config p/python --config p/owasp-top-ten --metrics=off --severity ERROR --error` | ERROR-severity (high) findings |
   | `dependency-scan` | `uv export --frozen --all-groups` then `uv run --group ci pip-audit -r … --require-hashes --disable-pip --strict` plus `--ignore-vuln` from the suppression file | any non-suppressed vulnerability |
   | `secret-scan` | the gitleaks image named in `ci/tool-images.Dockerfile`, `gitleaks git` over the pull request's commits | any non-suppressed finding |
   | `image-scan` | build the image, then the Trivy image from `ci/tool-images.Dockerfile` runs `trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` | high or critical |
   | `config-scan` | the same Trivy image runs `trivy config --severity HIGH,CRITICAL --exit-code 1 deploy/ Dockerfile` | high or critical |
 
 - **Where CI tool versions live** (so Dependabot can update all of them, R17):
-  - **Python tools** (Semgrep, pip-audit, Schemathesis) are in a `ci` dependency group in
+  - **Python tools** (pip-audit, Schemathesis) are in a `ci` dependency group in
     `pyproject.toml`, locked in `uv.lock`, and run with `uv run --group ci …`. The group is not
     in `default-groups`, so developers' `uv sync` does not install it. As a bonus, pip-audit
-    also audits these tools.
-  - **Container tools** (gitleaks, Trivy, ZAP) are each declared once, as a named
+    also audits these tools. Each has a lower bound at its current major version
+    (`pip-audit>=2`, `schemathesis>=4`), so a conflict can never make uv quietly fall back to
+    an old major release.
+  - **Semgrep is not a Python dependency** (amended 2026-12-17). It runs from the official
+    `semgrep/semgrep` container image, pinned by digest in `ci/tool-images.Dockerfile`, so its
+    dependencies never share a resolution with the app. Reason: Semgrep pins many of its own
+    dependencies tightly (for example `opentelemetry-api ~=1.45.2`, `structlog ~=26.1.0`,
+    `mcp ==1.29.0`), and some of them are also app dependencies. In one shared `uv.lock`, an
+    app bump to OpenTelemetry 1.46 made uv fall back to an old Semgrep (1.79.0 locally,
+    0.86.3 in Dependabot's run, which could not be built). In its own image, Semgrep keeps its
+    pins and the app keeps current versions.
+  - **Container tools** (gitleaks, Trivy, Semgrep, ZAP) are each declared once, as a named
     `FROM <image>:<version>@sha256:… AS <name>` line in `ci/tool-images.Dockerfile`. That file
     is never built: it is a pin list that Dependabot's `docker` ecosystem can read. Workflows get
     an image reference with `uv run tools/ci_gates.py image <name>`, which reads that file.
@@ -404,8 +414,8 @@ plan does not go stale.
 
   | Ecosystem | `directories` | What it updates |
   |---|---|---|
-  | `uv` | `/` | `pyproject.toml` and `uv.lock`: runtime, dev and `ci` dependencies (Semgrep, pip-audit, Schemathesis, ruff) |
-  | `docker` | `/`, `/deploy/k8s`, `/ci` | `FROM` images in the `Dockerfile` (including the `uv` stage), `image:` references in the Kubernetes manifests, and the CI tool images in `ci/tool-images.Dockerfile` |
+  | `uv` | `/` | `pyproject.toml` and `uv.lock`: runtime, dev and `ci` dependencies (pip-audit, Schemathesis, ruff) |
+  | `docker` | `/`, `/deploy/k8s`, `/ci` | `FROM` images in the `Dockerfile` (including the `uv` stage), `image:` references in the Kubernetes manifests, and the CI tool images (gitleaks, Trivy, Semgrep, ZAP) in `ci/tool-images.Dockerfile` |
   | `github-actions` | `/` | `uses:` references in `.github/workflows/*.yml` |
   | `pre-commit` | `/` | the gitleaks hook `rev` in `.pre-commit-config.yaml` (the ruff hooks are local and use `uv.lock`). This entry is added together with `.pre-commit-config.yaml` (US3), so Dependabot never looks for a file that does not exist yet |
 
@@ -438,9 +448,9 @@ plan does not go stale.
 
   | Pin | Lives in | Updated by |
   |---|---|---|
-  | Semgrep, pip-audit, Schemathesis | `ci` group in `pyproject.toml` / `uv.lock` (R9) | `uv` |
+  | pip-audit, Schemathesis | `ci` group in `pyproject.toml` / `uv.lock` (R9) | `uv` |
   | ruff (CI and pre-commit) | `uv.lock`; the pre-commit hooks are local and call `uv run ruff` (R12) | `uv` |
-  | gitleaks, Trivy, ZAP images | `ci/tool-images.Dockerfile`, read by `tools/ci_gates.py image` (R9) | `docker` |
+  | gitleaks, Trivy, Semgrep, ZAP images | `ci/tool-images.Dockerfile`, read by `tools/ci_gates.py image` (R9); Semgrep moved here from the `ci` group on 2026-12-17 so its pinned dependencies stay out of the app's resolution | `docker` |
   | `uv` binary in the app image | named `FROM … AS uv` stage in `Dockerfile` (R7) | `docker` |
   | PostgreSQL image (cluster **and** Testcontainers) | `deploy/k8s/postgres-deployment.yaml`, read by the test fixture (R9) | `docker` |
   | gitleaks pre-commit hook | `rev` in `.pre-commit-config.yaml` | `pre-commit` |

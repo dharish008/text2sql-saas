@@ -64,7 +64,7 @@ def test_rejects_file_with_an_unpinned_line(
 
 def test_real_pin_list_is_fully_pinned(capsys: pytest.CaptureFixture[str]) -> None:
     # The committed file: every tool the workflows ask for resolves.
-    for name in ("gitleaks", "trivy", "zap"):
+    for name in ("gitleaks", "trivy", "semgrep", "zap"):
         assert ci_gates.main(["image", name]) == 0
         reference = capsys.readouterr().out.strip()
         assert "@sha256:" in reference

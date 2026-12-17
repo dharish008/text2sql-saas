@@ -9,7 +9,7 @@
 # (CONTRIBUTING.md, "Pins and Dependabot").
 version: 2
 updates:
-  # pyproject.toml + uv.lock: app, dev and CI tools (Semgrep, pip-audit, ruff...).
+  # pyproject.toml + uv.lock: app, dev and CI tools (pip-audit, Schemathesis, ruff...).
   - package-ecosystem: uv
     directory: /
     schedule:
@@ -19,7 +19,8 @@ updates:
         update-types: [minor, patch]
 
   # Dockerfile (python and uv stages), Kubernetes image: lines, and the CI
-  # tool pin list ci/tool-images.Dockerfile. Tag and digest move together.
+  # tool pin list ci/tool-images.Dockerfile (gitleaks, Trivy, Semgrep, ZAP).
+  # Tag and digest move together.
   - package-ecosystem: docker
     directories: ["/", "/deploy/k8s", "/ci"]
     schedule:

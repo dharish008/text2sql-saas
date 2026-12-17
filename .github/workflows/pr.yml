@@ -106,11 +106,21 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
+      # Semgrep runs from its pinned image, not the uv `ci` group: its own tight
+      # dependency pins clashed with the app's in uv.lock (research R9).
       # ERROR is Semgrep's "high" level; it is the only one that blocks (R9).
-      - run: >-
-          uv run --group ci semgrep scan
-          --config p/python --config p/owasp-top-ten
-          --metrics=off --severity ERROR --error
+      # GIT_CONFIG_*: the checkout belongs to the runner user, not the container's,
+      # so git would call the folder unsafe; Semgrep would then scan every file
+      # (including .venv) instead of only git-tracked ones.
+      - run: |
+          IMAGE="$(uv run tools/ci_gates.py image semgrep)"
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/src \
+            "$IMAGE" semgrep scan \
+            --config p/python --config p/owasp-top-ten \
+            --metrics=off --severity ERROR --error
 
   dependency-scan:
     runs-on: ubuntu-latest

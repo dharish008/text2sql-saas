@@ -33,10 +33,11 @@ All technical decisions are in [research.md](./research.md).
   opentelemetry-api and opentelemetry-sdk.
 - Dev: ruff, pyright, import-linter, pytest, pytest-socket, testcontainers (postgres),
   pre-commit.
-- CI-only Python tools (a `ci` dependency group, locked in `uv.lock`): Semgrep, pip-audit,
+- CI-only Python tools (a `ci` dependency group, locked in `uv.lock`): pip-audit,
   Schemathesis.
 - CI-only container tools (pinned by tag and digest in `ci/tool-images.Dockerfile`): gitleaks,
-  Trivy, OWASP ZAP. The kind node image follows the installed kind version (research R17).
+  Trivy, Semgrep, OWASP ZAP. Semgrep runs from its image so its tightly pinned dependencies
+  never share a resolution with the app (research R9). The kind node image follows the installed kind version (research R17).
 - Every version and digest lives in a file Dependabot updates (research R17).
 
 **Storage**: PostgreSQL (application database, official `postgres:<major>-alpine` pinned by
@@ -149,7 +150,7 @@ tools/
 └── ci_gates.py                # ZAP JSON report → fail on High
 
 ci/
-└── tool-images.Dockerfile     # never built: pin list (gitleaks, Trivy, ZAP) Dependabot updates (R17)
+└── tool-images.Dockerfile     # never built: pin list (gitleaks, Trivy, Semgrep, ZAP) Dependabot updates (R17)
 
 deploy/
 ├── kind-config.yaml           # 1 node, hostPort 8000 → NodePort 30080

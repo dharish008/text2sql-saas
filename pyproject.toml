@@ -36,10 +36,14 @@ dev = [
     "pyyaml",                   # reads the YAML API contract in tests
 ]
 # Security tools only CI runs (research R9). Locked in uv.lock so Dependabot updates them.
+# Semgrep is NOT here: it pins its own dependencies tightly (OpenTelemetry, structlog...),
+# which clashed with the app's, so it runs from a pinned container image instead
+# (ci/tool-images.Dockerfile, research R9).
+# The ">=" lower bounds stop uv from silently falling back to an old major version
+# if a future conflict appears: locking fails loudly instead.
 ci = [
-    "semgrep",       # static security analysis (SAST)
-    "pip-audit",     # known-vulnerability scan of dependencies
-    "schemathesis",  # API fuzzing from the OpenAPI description
+    "pip-audit>=2",     # known-vulnerability scan of dependencies
+    "schemathesis>=4",  # API fuzzing from the OpenAPI description
 ]
 
 [tool.uv]

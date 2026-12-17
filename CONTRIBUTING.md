@@ -117,8 +117,8 @@ full commit SHA), and **versions are written only in files Dependabot reads**:
 
 | Pin | Lives in |
 |---|---|
-| Python packages, including CI tools (Semgrep, pip-audit, Schemathesis) and ruff | `pyproject.toml` and `uv.lock` |
-| Container tools (gitleaks, Trivy, ZAP) | `ci/tool-images.Dockerfile`, read with `uv run tools/ci_gates.py image <name>` |
+| Python packages, including CI tools (pip-audit, Schemathesis) and ruff | `pyproject.toml` and `uv.lock` |
+| Container tools (gitleaks, Trivy, Semgrep, ZAP) | `ci/tool-images.Dockerfile`, read with `uv run tools/ci_gates.py image <name>` |
 | App image base and `uv` | `Dockerfile` |
 | PostgreSQL (cluster and integration tests) | `deploy/k8s/postgres-deployment.yaml` |
 | GitHub Actions | `uses: owner/action@<sha> # vX.Y.Z` in `.github/workflows/` |
