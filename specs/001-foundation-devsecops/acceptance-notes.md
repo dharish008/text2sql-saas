@@ -33,3 +33,18 @@ header arrives with US4 (T043–T047).
 when nothing changed, because Docker Desktop attaches a timestamped provenance record to
 each build. `up` therefore restarted the API every time. `tools/dev.py` now builds with
 `--provenance=false`, covered by `test_build_is_repeatable_so_a_second_up_changes_nothing`.
+
+## US3: Catch problems before committing (T041, quickstart.md section 3)
+
+**Date**: 2026-12-17 · Run in a throw-away git worktree with the hooks installed
+(`uv run pre-commit install`), so no demo commit reached the feature branch.
+
+| Planted change | Hook that failed | Result |
+|---|---|---|
+| `import os` unused in a `.py` file | `ruff (lint)` | **refused** |
+| `x=1;y =2` | `ruff (format)` (file rewritten; `ruff (lint)` also failed: two statements on one line) | **refused** |
+| a fake AWS-style access key (`AKIA` + 16 random characters, generated at run time) in a text file | `Detect hardcoded secrets` (gitleaks, "leaks found: 1") | **refused** |
+| `print("hello")` | all three passed | **committed** |
+
+**SC-004**: 3 out of 3 planted commits refused; the clean commit succeeded.
+`uv run pre-commit run --all-files` also passes on the whole repository.

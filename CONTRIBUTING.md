@@ -33,6 +33,32 @@ uv run pytest tests/integration -m integration      # needs Docker running
 uv run tools/suppressions.py check
 ```
 
+## Pre-commit
+
+Install the hooks once per clone:
+
+```sh
+uv run pre-commit install
+```
+
+From then on, every `git commit` runs these checks on the staged files and refuses the commit
+if one fails:
+
+| Hook | Blocks the commit when |
+|---|---|
+| `ruff` | any lint finding (the same rules as the `lint` gate) |
+| `ruff-format` | a file is not formatted. The hook **rewrites** the file: review it, `git add` it again and re-commit |
+| `gitleaks` | a secret is in the staged changes and not in `.gitleaksignore` |
+
+The hooks use the same tools and configuration as CI. ruff comes from `uv.lock` and
+`pyproject.toml`; gitleaks reads the same `.gitleaks.toml` and `.gitleaksignore`, and its major
+version must match the CI pin (`tools/suppressions.py check`, rule 5).
+
+Pre-commit is an early warning, not the gate. `git commit --no-verify` skips the hooks, but
+**it does not skip CI**: the same checks run again as required pull-request gates, and the
+pull request cannot merge until they pass. Run all hooks on every file with
+`uv run pre-commit run --all-files`.
+
 ## Branch protection
 
 Settings for `main` (GitHub → Settings → Branches, or an equivalent ruleset). They are what

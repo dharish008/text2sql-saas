@@ -1,6 +1,6 @@
 """The suppression register checker (Principle IX, contracts/suppressions-register.md).
 
-    uv run tools/suppressions.py check            validate the register (rules 1-4)
+    uv run tools/suppressions.py check            validate the register (rules 1-5)
     uv run tools/suppressions.py pip-audit-args   print --ignore-vuln flags for pip-audit
 
 Standard library only. Every failure names the file or entry and the rule broken;
@@ -31,6 +31,13 @@ SCANNED_FOLDERS = ("src", "tests", "tools")  # where inline comments are looked 
 GITLEAKS_GLOBAL = re.compile(r"^[^:]+:[^:]+:\d+$")
 NOSEMGREP = re.compile(r"#\s*nosemgrep\b(?::\s*(?P<rules>[\w.\-]+(?:\s*,\s*[\w.\-]+)*))?")
 NOQA = re.compile(r"#\s*noqa:\s*(?P<codes>[A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*)")
+
+# Rule 5: where the two gitleaks versions are written.
+PRE_COMMIT = ".pre-commit-config.yaml"
+PIN_LIST = "ci/tool-images.Dockerfile"
+GITLEAKS_REPO = re.compile(r"repo:\s*https://github\.com/gitleaks/gitleaks\b")
+REV = re.compile(r"^\s*rev:\s*['\"]?v?(?P<major>\d+)\.")
+GITLEAKS_PIN = re.compile(r"^FROM\s+\S*/gitleaks:v?(?P<major>\d+)\.\S*\s+AS\s+gitleaks\s*$")
 
 
 @dataclass(frozen=True)
@@ -200,6 +207,41 @@ def compare(
         problems.append(f"{REGISTER}: {tool} entry {item} is not used in {source} (rule 4)")
 
 
+def gitleaks_majors(root: Path, problems: Problems) -> None:
+    """Rule 5: the pre-commit hook and CI must run the same gitleaks MAJOR version.
+
+    Minor and patch may differ for a while (Dependabot bumps each pin in its own
+    weekly pull request); a major can change the rules, so it must move together.
+    Skipped when there is no pre-commit config.
+    """
+    config = root / PRE_COMMIT
+    if not config.is_file():
+        return
+    hook: str | None = None
+    lines = config.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if GITLEAKS_REPO.search(line):
+            # The repo's `rev:` is one of the next few lines of the same entry.
+            for following in lines[index + 1 : index + 4]:
+                if match := REV.match(following):
+                    hook = match["major"]
+                    break
+    ci: str | None = None
+    for _, line in read_lines(root / PIN_LIST):
+        if match := GITLEAKS_PIN.match(line):
+            ci = match["major"]
+    # Fail closed: a version we cannot find must not look like "they agree".
+    if hook is None:
+        problems.append(f"{PRE_COMMIT}: no pinned gitleaks hook (repo + rev) found (rule 5)")
+    if ci is None:
+        problems.append(f"{PIN_LIST}: no pinned gitleaks stage found (rule 5)")
+    if hook is not None and ci is not None and hook != ci:
+        problems.append(
+            f"gitleaks major versions differ: {PRE_COMMIT} v{hook}, {PIN_LIST} v{ci}; "
+            "update both in the same pull request (rule 5)"
+        )
+
+
 # --- commands -----------------------------------------------------------------------
 
 
@@ -220,6 +262,7 @@ def check(root: Path, today: date) -> int:
     compare("semgrep", "# nosemgrep comments", semgrep, entries, problems)
     compare("ruff", "# noqa comments", ruff, entries, problems)
     compare("zap", ".zap/rules.tsv", zap_ids(root), entries, problems)
+    gitleaks_majors(root, problems)
 
     for problem in problems:
         print(f"FAIL: {problem}")

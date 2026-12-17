@@ -6,8 +6,7 @@
 # majors are where breaking changes live and deserve a separate review.
 #
 # Every version and digest in the project lives in a file listed here
-# (CONTRIBUTING.md, "Pins and Dependabot"). The `pre-commit` ecosystem is
-# added with .pre-commit-config.yaml (US3, T039).
+# (CONTRIBUTING.md, "Pins and Dependabot").
 version: 2
 updates:
   # pyproject.toml + uv.lock: app, dev and CI tools (Semgrep, pip-audit, ruff...).
@@ -36,4 +35,15 @@ updates:
       interval: weekly
     groups:
       actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The gitleaks hook `rev` in .pre-commit-config.yaml (the ruff hooks are local
+  # and follow uv.lock). A gitleaks MAJOR bump must also move the CI pin in
+  # ci/tool-images.Dockerfile; the `suppressions` check fails until it does.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pre-commit-minor-and-patch:
         update-types: [minor, patch]

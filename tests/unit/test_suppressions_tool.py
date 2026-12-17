@@ -265,3 +265,55 @@ def test_pip_audit_args_lists_only_active_pip_audit_entries(
 
     assert suppressions.main(["pip-audit-args", "--root", str(root)]) == 0
     assert capsys.readouterr().out.split() == ["--ignore-vuln", "GHSA-aaaa-bbbb-cccc"]
+
+
+# --- rule 5: gitleaks major version, pre-commit vs CI (research R12) ---------------
+
+DIGEST = "sha256:" + "b" * 64
+
+
+def gitleaks_versions(hook_rev: str, ci_tag: str) -> dict[str, str]:
+    """A pre-commit config and a CI pin list naming the given gitleaks versions."""
+    return {
+        ".pre-commit-config.yaml": (
+            "repos:\n"
+            "  - repo: local\n"
+            "    hooks:\n"
+            "      - id: ruff\n"
+            "  - repo: https://github.com/gitleaks/gitleaks\n"
+            f"    rev: {hook_rev}\n"
+            "    hooks:\n"
+            "      - id: gitleaks\n"
+        ),
+        "ci__tool-images.Dockerfile": (
+            f"FROM ghcr.io/gitleaks/gitleaks:{ci_tag}@{DIGEST} AS gitleaks\n"
+            f"FROM ghcr.io/aquasecurity/trivy:9.1.0@{DIGEST} AS trivy\n"
+        ),
+    }
+
+
+def test_gitleaks_same_major_with_different_minor_passes(tmp_path: Path) -> None:
+    # Dependabot updates the two pins in separate weekly pull requests.
+    assert check(make_repo(tmp_path, **gitleaks_versions("v8.30.1", "v8.28.0"))) == 0
+
+
+def test_gitleaks_different_major_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert check(make_repo(tmp_path, **gitleaks_versions("v9.0.0", "v8.30.1"))) == 1
+    assert "rule 5" in capsys.readouterr().out
+
+
+def test_no_pre_commit_config_skips_rule_5(tmp_path: Path) -> None:
+    assert check(make_repo(tmp_path)) == 0
+
+
+def test_pre_commit_config_without_gitleaks_hook_fails(tmp_path: Path) -> None:
+    # Fail closed: a missing hook must not look like "versions agree".
+    files = gitleaks_versions("v8.30.1", "v8.30.1")
+    files[".pre-commit-config.yaml"] = "repos:\n  - repo: local\n    hooks: []\n"
+    assert check(make_repo(tmp_path, **files)) == 1
+
+
+def test_pin_list_without_gitleaks_fails(tmp_path: Path) -> None:
+    files = gitleaks_versions("v8.30.1", "v8.30.1")
+    files["ci__tool-images.Dockerfile"] = f"FROM ghcr.io/x/trivy:1.0.0@{DIGEST} AS trivy\n"
+    assert check(make_repo(tmp_path, **files)) == 1

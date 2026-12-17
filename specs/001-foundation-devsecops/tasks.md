@@ -224,19 +224,19 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Tests for User Story 3 ⚠️ write first, see them fail
 
-- [ ] T037 [P] [US3] Add failing unit tests to `tests/unit/test_suppressions_tool.py` for contracts/suppressions-register.md rule 5:
+- [X] T037 [P] [US3] Add failing unit tests to `tests/unit/test_suppressions_tool.py` for contracts/suppressions-register.md rule 5:
   - `check` fails when the gitleaks hook `rev` in `.pre-commit-config.yaml` and the `gitleaks` stage in `ci/tool-images.Dockerfile` have different **major** versions, and passes when only minor or patch versions differ (research R12);
   - `check` passes when `.pre-commit-config.yaml` is absent.
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Extend `tools/suppressions.py check` with the gitleaks major-version rule, so that T037 passes.
-- [ ] T039 [US3] Create `.pre-commit-config.yaml`:
+- [X] T038 [US3] Extend `tools/suppressions.py check` with the gitleaks major-version rule, so that T037 passes.
+- [X] T039 [US3] Create `.pre-commit-config.yaml`:
   - two `repo: local` hooks (`language: system`): `ruff` (entry `uv run ruff check --force-exclude`) and `ruff-format` (entry `uv run ruff format --force-exclude`), both on `types: [python]`, so the ruff version and configuration come from `uv.lock` and `pyproject.toml` (research R12);
   - the official `gitleaks` hook pinned by `rev`, with the same major version as `ci/tool-images.Dockerfile`, using `.gitleaks.toml`;
   - add the `pre-commit` ecosystem (`/`, weekly, `minor`+`patch` group) to `.github/dependabot.yml`, now that the file it watches exists (research R17).
-- [ ] T040 [US3] Add a "Pre-commit" section to `CONTRIBUTING.md`: install with `uv run pre-commit install`; what each hook blocks; that bypassing it does not bypass CI.
-- [ ] T041 [US3] Manual: run quickstart.md section 3 (3 planted commits refused, a clean commit succeeds) and record 3 out of 3 (SC-004) in `specs/001-foundation-devsecops/acceptance-notes.md`.
+- [X] T040 [US3] Add a "Pre-commit" section to `CONTRIBUTING.md`: install with `uv run pre-commit install`; what each hook blocks; that bypassing it does not bypass CI.
+- [X] T041 [US3] Manual: run quickstart.md section 3 (3 planted commits refused, a clean commit succeeds) and record 3 out of 3 (SC-004) in `specs/001-foundation-devsecops/acceptance-notes.md`.
 
 **Checkpoint**: US1–US3 work independently.
 
