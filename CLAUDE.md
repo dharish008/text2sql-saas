@@ -1,3 +1,4 @@
 - I am learning Python: explain every change, why it is needed and the Python concepts used.
 - Put comments in code explaining intent and why, in simple terms.
-- Keep implementations simple; describe the approach and agree it before writing code.  
+- Keep implementations simple; describe the approach and agree it before writing code.
+- Feature work happens on the feature branch (for example 001-foundation-devsecops). Before committing, check the current branch with `git branch --show-current`; never commit directly to main.
