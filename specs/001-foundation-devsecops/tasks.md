@@ -155,16 +155,16 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Pin list and its reader (first needed by `pr.yml`, T030) ⚠️ test before code
 
-- [ ] T024 [P] [US2] Create `ci/tool-images.Dockerfile`, the pin list that is never built (research R9, R17). It has one `FROM <image>:<version>@sha256:<digest> AS <name>` line for each of `gitleaks`, `trivy` and `zap` (`ghcr.io/zaproxy/zaproxy:<version>`, never `stable`, research R14), plus a header comment explaining the file's purpose.
-- [ ] T025 [P] [US2] Write failing unit tests in `tests/unit/test_ci_gates_image.py` for `tools/ci_gates.py image <name>`:
+- [X] T024 [P] [US2] Create `ci/tool-images.Dockerfile`, the pin list that is never built (research R9, R17). It has one `FROM <image>:<version>@sha256:<digest> AS <name>` line for each of `gitleaks`, `trivy` and `zap` (`ghcr.io/zaproxy/zaproxy:<version>`, never `stable`, research R14), plus a header comment explaining the file's purpose.
+- [X] T025 [P] [US2] Write failing unit tests in `tests/unit/test_ci_gates_image.py` for `tools/ci_gates.py image <name>`:
   - it prints the full `image:tag@sha256:…` reference for a known stage name;
   - it exits 1 with a clear message for an unknown name;
   - it rejects any `FROM` line in the file that has no digest (fail closed).
-- [ ] T026 [US2] Implement the `image` subcommand in `tools/ci_gates.py` using only the standard library (`argparse`, `re`), reading `ci/tool-images.Dockerfile`, so that T025 passes.
+- [X] T026 [US2] Implement the `image` subcommand in `tools/ci_gates.py` using only the standard library (`argparse`, `re`), reading `ci/tool-images.Dockerfile`, so that T025 passes.
 
 ### Tests for User Story 2 ⚠️ write first, see them fail
 
-- [ ] T027 [P] [US2] Write failing unit tests in `tests/unit/test_suppressions_tool.py` for `tools/suppressions.py check`, using temporary directories with sample files:
+- [X] T027 [P] [US2] Write failing unit tests in `tests/unit/test_suppressions_tool.py` for `tools/suppressions.py check`, using temporary directories with sample files:
   - **field validation**: a missing field fails; an unknown data-model.md `SuppressionRecord.tool` value fails; a data-model.md `SuppressionRecord.justification` shorter than 20 characters fails; an empty data-model.md `SuppressionRecord.owner` fails;
   - **expiry**: a data-model.md `SuppressionRecord.expires` of today or earlier fails, as does one more than 90 days ahead;
   - **uniqueness**: a duplicate (`SuppressionRecord.tool`, `SuppressionRecord.id`) fails;
@@ -179,12 +179,12 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Implement `tools/suppressions.py` (standard library only: `tomllib`, `argparse`, `datetime`, `re`, `pathlib`) with the `check` and `pip-audit-args` subcommands. Its rules are those of contracts/suppressions-register.md 1–4, and its fields are data-model.md `SuppressionRecord.id`, `.tool`, `.justification`, `.owner` and `.expires`. Messages show the location and the rule broken, never a secret value. This makes T027 pass.
-- [ ] T029 [P] [US2] Create the starting-state register and ignore files, each with a header comment pointing to `CONTRIBUTING.md`:
+- [X] T028 [US2] Implement `tools/suppressions.py` (standard library only: `tomllib`, `argparse`, `datetime`, `re`, `pathlib`) with the `check` and `pip-audit-args` subcommands. Its rules are those of contracts/suppressions-register.md 1–4, and its fields are data-model.md `SuppressionRecord.id`, `.tool`, `.justification`, `.owner` and `.expires`. Messages show the location and the rule broken, never a secret value. This makes T027 pass.
+- [X] T029 [P] [US2] Create the starting-state register and ignore files, each with a header comment pointing to `CONTRIBUTING.md`:
   - `security/suppressions.toml` with a commented example entry and the two `ruff` entries the existing `# noqa:` comments in `tools/dev.py` need (`S603`: subprocess with list arguments built by the script, no shell; `S310`: `urlopen` on the fixed `http://localhost:8000/health`), each with justification, owner and an expiry of at most 90 days;
   - empty `.gitleaksignore`, `.trivyignore.yaml` and `.zap/rules.tsv`;
   - `.gitleaks.toml` (extends the default rules; the one configuration file shared by pre-commit and CI, research R12).
-- [ ] T030 [US2] Create `.github/workflows/pr.yml` with the 11 jobs from contracts/ci-gates.md "Pull request", using the exact job names (data-model.md `Gate.name`), each with data-model.md `Gate.trigger` = `pull-request` and data-model.md `Gate.blocks` = `true` (made real by branch protection in T035):
+- [X] T030 [US2] Create `.github/workflows/pr.yml` with the 11 jobs from contracts/ci-gates.md "Pull request", using the exact job names (data-model.md `Gate.name`), each with data-model.md `Gate.trigger` = `pull-request` and data-model.md `Gate.blocks` = `true` (made real by branch protection in T035):
   - **Commands**: as in the research R9 table; Python tools via `uv run` / `uv run --group ci`; container tools via `docker run "$(uv run tools/ci_gates.py image <name>)"`.
   - **Trigger and permissions**: `on: pull_request` to `main` only; top-level `permissions: contents: read`.
   - **Pinning**: every `uses:` pinned to a full SHA with a `# vX.Y.Z` comment.
@@ -192,18 +192,18 @@ agree it with the project owner. Code comments must explain intent and *why*, in
   - **Speed**: `astral-sh/setup-uv` with caching.
   - **`dependency-scan`**: exports with `uv export --frozen --all-groups --format requirements-txt` and passes `$(uv run tools/suppressions.py pip-audit-args)`.
   - **`secret-scan`**: checks out with `fetch-depth: 0` and scans `origin/main..HEAD`.
-- [ ] T031 [P] [US2] Create `.github/dependabot.yml` per research R17, with `version: 2`, weekly schedules, a `minor`+`patch` group per ecosystem, majors ungrouped and no auto-merge. It covers three ecosystems now:
+- [X] T031 [P] [US2] Create `.github/dependabot.yml` per research R17, with `version: 2`, weekly schedules, a `minor`+`patch` group per ecosystem, majors ungrouped and no auto-merge. It covers three ecosystems now:
   - `uv` (`/`);
   - `docker` (`directories: ["/", "/deploy/k8s", "/ci"]`);
   - `github-actions` (`/`).
 
   The fourth, `pre-commit`, is added in T039 together with `.pre-commit-config.yaml` (research R17).
-- [ ] T032 [P] [US2] Create `.coderabbit.yaml`: automatic review of every pull request, with a profile asking for correctness and security review and path instructions referring reviewers to `.specify/memory/constitution.md` (research R13).
-- [ ] T033 [P] [US2] Create `.github/pull_request_template.md` with:
+- [X] T032 [P] [US2] Create `.coderabbit.yaml`: automatic review of every pull request, with a profile asking for correctness and security review and path instructions referring reviewers to `.specify/memory/constitution.md` (research R13).
+- [X] T033 [P] [US2] Create `.github/pull_request_template.md` with:
   - a summary;
   - a constitution checklist covering Principles I–IX;
   - a required item: "CodeRabbit review addressed, **or** the output of local `/code-review` and `/security-review` pasted below" (research R13 fallback).
-- [ ] T034 [US2] Write the US2 sections of `CONTRIBUTING.md`:
+- [X] T034 [US2] Write the US2 sections of `CONTRIBUTING.md`:
   - **"Gates"**: the table from contracts/ci-gates.md, with what each gate checks;
   - **"Branch protection"**: the exact settings from research R10;
   - **"Suppressing a finding"**: how to add a register entry and the matching native ignore entry;

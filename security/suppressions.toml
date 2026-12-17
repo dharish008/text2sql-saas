@@ -1,0 +1,73 @@
+# The suppression register (Principle IX). How to add an entry:
+# CONTRIBUTING.md, "Suppressing a finding".
+#
+# Every accepted security or quality finding is listed here, and nowhere else
+# without a matching entry. `uv run tools/suppressions.py check` (the
+# `suppressions` CI job) fails when an entry is incomplete or expired, or when
+# a tool's own ignore list and this file disagree.
+#
+# Example (all five fields are required; expires is a TOML date, no quotes,
+# at most 90 days ahead):
+#
+# [[suppression]]
+# id            = "GHSA-xxxx-xxxx-xxxx"
+# tool          = "pip-audit"    # gitleaks | trivy | pip-audit | semgrep | ruff | zap
+# justification = "Vulnerable code path (X) is not reachable: we never call Y."
+# owner         = "github-handle"
+# expires       = 2027-03-01
+
+[[suppression]]
+id            = "S603"
+tool          = "ruff"
+justification = "tools/dev.py runs kind, docker and kubectl with argument lists it builds itself, full tool paths and no shell, so no untrusted input reaches a command line."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "S310"
+tool          = "ruff"
+justification = "tools/dev.py opens only the fixed constant http://localhost:8000/health; the URL never comes from input, so no file: or other scheme can be used."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-59951"
+tool          = "pip-audit"
+justification = "mcp 1.29.0 is pinned exactly by semgrep 1.189.0 (latest; ci group only, never in the app image). The flaw is in session accumulation in the MCP StreamableHTTP server transport; CI runs only `semgrep scan`, never the MCP server or client. Remove when semgrep allows mcp>=1.30."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-116685"
+tool          = "pip-audit"
+justification = "mcp 1.29.0 is pinned exactly by semgrep 1.189.0 (latest; ci group only, never in the app image). The flaw is in MCP HTTP client following cross-origin redirects; CI runs only `semgrep scan`, never the MCP server or client. Remove when semgrep allows mcp>=1.30."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-116684"
+tool          = "pip-audit"
+justification = "mcp 1.29.0 is pinned exactly by semgrep 1.189.0 (latest; ci group only, never in the app image). The flaw is in MCP server bearer-token audience check; CI runs only `semgrep scan`, never the MCP server or client. Remove when semgrep allows mcp>=1.30."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-116686"
+tool          = "pip-audit"
+justification = "mcp 1.29.0 is pinned exactly by semgrep 1.189.0 (latest; ci group only, never in the app image). The flaw is in MCP client fetching $ref URLs in tool output schemas; CI runs only `semgrep scan`, never the MCP server or client. Remove when semgrep allows mcp>=1.30."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-115563"
+tool          = "pip-audit"
+justification = "mcp 1.29.0 is pinned exactly by semgrep 1.189.0 (latest; ci group only, never in the app image). The flaw is in MCP OAuth client sending credentials to a server-chosen host; CI runs only `semgrep scan`, never the MCP server or client. Remove when semgrep allows mcp>=1.30."
+owner         = "maintainer"
+expires       = 2027-03-16
+
+[[suppression]]
+id            = "CVE-2026-132276"
+tool          = "pip-audit"
+justification = "wcmatch 8.5.2 is capped below 9 by semgrep 1.189.0 (latest; ci group only, never in the app image). ReDoS needs untrusted names: semgrep only matches this repository's own paths, and the job timeout fails the check if one is slowed. Remove when semgrep allows wcmatch>=11.2."
+owner         = "maintainer"
+expires       = 2027-03-16

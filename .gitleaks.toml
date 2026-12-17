@@ -1,0 +1,9 @@
+# gitleaks configuration: the ONE file read by both the pre-commit hook and the
+# `secret-scan` CI job, so local and CI results match (research R12).
+# Suppressions go in .gitleaksignore, never here: see CONTRIBUTING.md,
+# "Suppressing a finding".
+title = "text2sql gitleaks config"
+
+[extend]
+# Start from gitleaks' full built-in rule set; add project rules below if needed.
+useDefault = true

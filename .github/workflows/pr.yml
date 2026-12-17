@@ -1,0 +1,206 @@
+# Pull-request gates (contracts/ci-gates.md "Pull request", research R9).
+#
+# Every job name below is a REQUIRED status check on `main` (CONTRIBUTING.md,
+# "Branch protection"). Renaming a job means updating branch protection in the
+# same pull request.
+#
+# Rules that keep this workflow fail-closed:
+# - no `paths` filters and no `continue-on-error`: every check reports on every
+#   pull request, and any tool error fails its job;
+# - tool versions live only in files Dependabot reads (research R17): Python
+#   tools in uv.lock, container tools in ci/tool-images.Dockerfile, actions
+#   pinned to full commit SHAs below. No version is written in a `run:` line;
+# - an image reference or ignore list is first stored in a variable
+#   (`X="$(...)"`), so that if the helper fails, the step fails (bash -e)
+#   instead of running with an empty value.
+name: pr
+
+on:
+  pull_request: # never pull_request_target: forks get a read-only token, no secrets
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same pull request cancels the older, now-useless run.
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1" # fail if uv.lock is out of date instead of silently re-locking
+  FORCE_COLOR: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv run pyright
+
+  import-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv run lint-imports
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # pytest-socket blocks every host except this machine (research R16).
+      - run: uv run pytest tests/unit -m unit --allow-hosts=127.0.0.1,::1
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # Testcontainers starts the PostgreSQL image pinned in
+      # deploy/k8s/postgres-deployment.yaml, using the runner's Docker.
+      - run: uv run pytest tests/integration -m integration
+
+  sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # ERROR is Semgrep's "high" level; it is the only one that blocks (R9).
+      - run: >-
+          uv run --group ci semgrep scan
+          --config p/python --config p/owasp-top-ten
+          --metrics=off --severity ERROR --error
+
+  dependency-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # Every locked package, from all groups (app, dev and CI tools), with hashes.
+      - run: >-
+          uv export --frozen --all-groups --format requirements-txt
+          --no-emit-project -o requirements-audit.txt
+      # The only pip-audit ignores are active entries in security/suppressions.toml.
+      - run: |
+          IGNORES="$(uv run tools/suppressions.py pip-audit-args)"
+          # $IGNORES is deliberately unquoted: it holds several flags.
+          # shellcheck disable=SC2086
+          uv run --group ci pip-audit -r requirements-audit.txt \
+            --require-hashes --disable-pip --strict $IGNORES
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history, so origin/main..HEAD can be scanned
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # Scans every commit in this pull request, with the same config as pre-commit.
+      - run: |
+          IMAGE="$(uv run tools/ci_gates.py image gitleaks)"
+          docker run --rm -v "$PWD:/repo" -w /repo "$IMAGE" git . \
+            --log-opts="origin/main..HEAD" \
+            --config .gitleaks.toml --gitleaks-ignore-path .gitleaksignore \
+            --redact --no-banner
+
+  image-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: docker build --provenance=false -t text2sql:ci .
+      # Trivy reads a saved image file, so it needs no access to the Docker socket.
+      # --ignore-unfixed: a CVE with no fix available would block every pull
+      # request with nothing to do; it is still listed in the log (R9).
+      - run: |
+          docker save text2sql:ci -o image.tar
+          IMAGE="$(uv run tools/ci_gates.py image trivy)"
+          docker run --rm -v "$PWD:/repo" -w /repo "$IMAGE" image \
+            --input image.tar --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile .trivyignore.yaml --exit-code 1
+
+  config-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # Only the real deployment files: ci/tool-images.Dockerfile is a pin list,
+      # never built, and would be (wrongly) flagged for having no USER line.
+      - run: |
+          IMAGE="$(uv run tools/ci_gates.py image trivy)"
+          for target in deploy/ Dockerfile; do
+            docker run --rm -v "$PWD:/repo" -w /repo "$IMAGE" config "$target" \
+              --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml --exit-code 1
+          done
+
+  suppressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv run tools/suppressions.py check

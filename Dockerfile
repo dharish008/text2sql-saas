@@ -25,6 +25,13 @@ RUN uv sync --frozen --no-dev --no-editable
 
 # --- runtime: just Python and the virtual environment ---------------------------
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+# Install Debian's security fixes. The official image is rebuilt only when its
+# Debian base is, which lags security fixes by weeks; without this, image-scan
+# fails on fixed HIGH CVEs we could not otherwise act on. The package lists are
+# deleted afterwards, so they add nothing to the image.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \

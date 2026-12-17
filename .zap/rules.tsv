@@ -1,0 +1,3 @@
+# ZAP rules: <plugin id><TAB>IGNORE<TAB>(name). Each IGNORE needs a matching
+# `tool = "zap"` entry in security/suppressions.toml.
+# See CONTRIBUTING.md, "Suppressing a finding". Empty on purpose.

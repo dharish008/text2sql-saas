@@ -1,0 +1,5 @@
+# Trivy ignores: each id needs a matching `tool = "trivy"` entry in
+# security/suppressions.toml, and expired_at must equal that entry's expires.
+# See CONTRIBUTING.md, "Suppressing a finding". Empty on purpose.
+vulnerabilities: []
+misconfigurations: []
