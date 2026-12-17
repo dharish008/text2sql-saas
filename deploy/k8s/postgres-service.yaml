@@ -1,0 +1,13 @@
+# A stable in-cluster address for the database: the API connects to host "postgres".
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: text2sql
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

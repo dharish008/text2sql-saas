@@ -6,6 +6,7 @@ respect the connect timeout, and must never log connection details (FR-005).
 """
 
 import logging
+import secrets
 import time
 
 import pytest
@@ -56,7 +57,7 @@ def test_unreachable_with_wrong_host() -> None:
         port=5432,
         dbname="text2sql",
         user="text2sql",
-        password="unused",  # noqa: S106 - placeholder; the host never resolves
+        password=secrets.token_urlsafe(16),  # never checked: the host never resolves
         timeout_seconds=TIMEOUT_SECONDS,
     )
 
@@ -81,7 +82,7 @@ def test_silent_host_answers_within_timeout() -> None:
         port=5432,
         dbname="text2sql",
         user="text2sql",
-        password="unused",  # noqa: S106 - placeholder; nothing answers at this host
+        password=secrets.token_urlsafe(16),  # never checked: nothing answers at this host
         timeout_seconds=TIMEOUT_SECONDS,
     )
 

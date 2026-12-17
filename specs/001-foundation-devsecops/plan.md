@@ -161,7 +161,7 @@ deploy/
     ├── postgres-deployment.yaml
     └── postgres-service.yaml
 
-security/suppressions.toml     # the register (starts empty)
+security/suppressions.toml     # the register (starts with the two ruff entries for tools/dev.py)
 .gitleaksignore  .trivyignore.yaml  .zap/rules.tsv   # native ignore lists (start empty)
 .github/
 ├── workflows/pr.yml  main.yml  release.yml

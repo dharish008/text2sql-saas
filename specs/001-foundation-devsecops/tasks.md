@@ -97,7 +97,7 @@ agree it with the project owner. Code comments must explain intent and *why*, in
   - `GET /health/live` gives 200 `{"status":"alive"}` even when the database is down;
   - with the database **never started** (a probe pointed at a closed port), `create_app()` still starts, `GET /health/live` gives 200 and `GET /health` gives 503 (spec edge case: the database starts after the API; research R6).
 - [X] T014 [P] [US1] Write a failing unit test in `tests/unit/test_openapi_contract.py`: `create_app(probe=<stub>)` produces an `/openapi.json` whose `/health` and `/health/live` responses (including the 200, 503 and 500 codes) and response schemas match `contracts/health-api.openapi.yaml`.
-- [ ] T015 [P] [US1] Write failing unit tests in `tests/unit/test_dev_cli.py` for `tools/dev.py`, with `shutil.which` and `subprocess.run` replaced by fakes (no real Docker):
+- [X] T015 [P] [US1] Write failing unit tests in `tests/unit/test_dev_cli.py` for `tools/dev.py`, with `shutil.which` and `subprocess.run` replaced by fakes (no real Docker):
   - `check-prereqs` prints `OK`/`MISSING: <name> — install: <url>` for each of docker, kind, kubectl, uv and git, and fails when `docker info` fails;
   - `check-prereqs` prints the `WARNING: kind … is older than …` line when the faked `kind version` is below `MIN_KIND_VERSION`, and still exits 0;
   - `up` creates the cluster without an `--image` flag;
@@ -125,23 +125,23 @@ agree it with the project owner. Code comments must explain intent and *why*, in
   - the 503 and 500 responses are declared in the route metadata (research R6).
 
   This makes T013 and T014 pass.
-- [ ] T019 [P] [US1] Create the multi-stage `Dockerfile`:
+- [X] T019 [P] [US1] Create the multi-stage `Dockerfile`:
   - a named `FROM ghcr.io/astral-sh/uv:<version>@sha256:… AS uv` stage;
   - a builder on `python:3.12-slim@sha256:…` that runs `uv sync --frozen --no-dev --no-editable`;
   - a runtime stage on the same pinned base that copies `/app/.venv` only, sets `USER 10001`, and runs `uvicorn text2sql.api.app:create_app --factory --host 0.0.0.0 --port 8000` (research R7).
-- [ ] T020 [P] [US1] Create `deploy/kind-config.yaml`: one control-plane node, with `extraPortMappings` from host port 8000 to container port 30080. No node image is set here or in `tools/dev.py`: kind uses its default node image for the installed kind version.
-- [ ] T021 [P] [US1] Create the rest of the manifests:
+- [X] T020 [P] [US1] Create `deploy/kind-config.yaml`: one control-plane node, with `extraPortMappings` from host port 8000 to container port 30080. No node image is set here or in `tools/dev.py`: kind uses its default node image for the installed kind version.
+- [X] T021 [P] [US1] Create the rest of the manifests:
   - `deploy/k8s/namespace.yaml` (`text2sql`);
   - `deploy/k8s/api-deployment.yaml`: `text2sql-api`, image `text2sql:dev`, `imagePullPolicy: Never`, `TEXT2SQL_DB_*` env from Secret `text2sql-db`, the same hardened `securityContext` as T009 with `runAsUser: 10001`, an `emptyDir` `/tmp`, liveness and readiness probes on `/health/live`, and resource limits;
   - `deploy/k8s/api-service.yaml` (NodePort 30080);
   - `deploy/k8s/postgres-service.yaml`;
   - `deploy/k8s/kustomization.yaml` listing all of them.
-- [ ] T022 [US1] Implement `tools/dev.py` (standard library only) per contracts/dev-cli.md, making T015 pass:
+- [X] T022 [US1] Implement `tools/dev.py` (standard library only) per contracts/dev-cli.md, making T015 pass:
   - `check-prereqs`, `up`, `status`, `down` and `reset`;
   - `check-prereqs` warns (exit code unchanged) when `kind version` is older than the `MIN_KIND_VERSION` constant, set to the kind version CI uses (research R8);
   - `up` is idempotent: create the cluster with kind's default node image (no `--image` flag) → `docker build -t text2sql:dev .` → `kind load docker-image` → create Secret `text2sql-db` from a `secrets.token_urlsafe` password passed to `kubectl` on **stdin**, if missing → `kubectl apply -k deploy/k8s` → `kubectl rollout status` → poll `/health` for up to 5 minutes;
   - it detects a half-created cluster and tells the developer to run `reset`.
-- [ ] T023 [US1] Manual check on Windows: run quickstart.md section 1 end to end (fresh clone → `up` → 200; scale Postgres to 0 → 503 with no connection details → scale back → 200; `up` twice; `reset`). Record the clone-to-healthy time (SC-001) in `specs/001-foundation-devsecops/acceptance-notes.md`.
+- [X] T023 [US1] Manual check on Windows: run quickstart.md section 1 end to end (fresh clone → `up` → 200; scale Postgres to 0 → 503 with no connection details → scale back → 200; `up` twice; `reset`). Record the clone-to-healthy time (SC-001) in `specs/001-foundation-devsecops/acceptance-notes.md`.
 
 **Checkpoint**: User Story 1 works and can be demonstrated on its own. This is the MVP.
 
@@ -181,7 +181,7 @@ agree it with the project owner. Code comments must explain intent and *why*, in
 
 - [ ] T028 [US2] Implement `tools/suppressions.py` (standard library only: `tomllib`, `argparse`, `datetime`, `re`, `pathlib`) with the `check` and `pip-audit-args` subcommands. Its rules are those of contracts/suppressions-register.md 1–4, and its fields are data-model.md `SuppressionRecord.id`, `.tool`, `.justification`, `.owner` and `.expires`. Messages show the location and the rule broken, never a secret value. This makes T027 pass.
 - [ ] T029 [P] [US2] Create the starting-state register and ignore files, each with a header comment pointing to `CONTRIBUTING.md`:
-  - `security/suppressions.toml` (empty, with a commented example entry);
+  - `security/suppressions.toml` with a commented example entry and the two `ruff` entries the existing `# noqa:` comments in `tools/dev.py` need (`S603`: subprocess with list arguments built by the script, no shell; `S310`: `urlopen` on the fixed `http://localhost:8000/health`), each with justification, owner and an expiry of at most 90 days;
   - empty `.gitleaksignore`, `.trivyignore.yaml` and `.zap/rules.tsv`;
   - `.gitleaks.toml` (extends the default rules; the one configuration file shared by pre-commit and CI, research R12).
 - [ ] T030 [US2] Create `.github/workflows/pr.yml` with the 11 jobs from contracts/ci-gates.md "Pull request", using the exact job names (data-model.md `Gate.name`), each with data-model.md `Gate.trigger` = `pull-request` and data-model.md `Gate.blocks` = `true` (made real by branch protection in T035):
