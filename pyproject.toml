@@ -43,7 +43,7 @@ dev = [
 # if a future conflict appears: locking fails loudly instead.
 ci = [
     "pip-audit>=2",     # known-vulnerability scan of dependencies
-    "schemathesis>=4",  # API fuzzing from the OpenAPI description
+    "schemathesis>=4.36.4",  # API fuzzing from the OpenAPI description
 ]
 
 [tool.uv]
